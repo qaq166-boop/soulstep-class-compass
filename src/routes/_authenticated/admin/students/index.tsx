@@ -1,0 +1,80 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader, TableCard } from "@/components/admin-shell";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
+import { Pill } from "@/components/status-badge";
+import { StudentFormDialog } from "@/components/student-form-dialog";
+import { studentsQuery } from "@/lib/queries";
+
+export const Route = createFileRoute("/_authenticated/admin/students/")({
+  component: StudentsPage,
+});
+
+function StudentsPage() {
+  const students = useQuery(studentsQuery());
+  const [creating, setCreating] = useState(false);
+
+  return (
+    <>
+      <PageHeader
+        title="學生與堂數"
+        description="新增學生、綁定家長手機並登記堂數。"
+        action={
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden />
+            新增學生
+          </Button>
+        }
+      />
+      {students.isPending ? (
+        <LoadingRows rows={5} />
+      ) : students.isError ? (
+        <ErrorState onRetry={() => void students.refetch()} />
+      ) : students.data.length === 0 ? (
+        <EmptyState
+          title="尚未建立任何學生"
+          hint="系統不會預設任何學生名單或堂數，請從第一位學生開始建立。"
+          action={<Button onClick={() => setCreating(true)}>新增第一位學生</Button>}
+        />
+      ) : (
+        <TableCard>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>姓名</TableHead>
+                <TableHead>班級</TableHead>
+                <TableHead className="text-right">剩餘堂數</TableHead>
+                <TableHead className="text-right">已使用</TableHead>
+                <TableHead>狀態</TableHead>
+                <TableHead className="text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {students.data.map((student) => (
+                <TableRow key={student.id}>
+                  <TableCell className="font-medium whitespace-nowrap">{student.name}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">{student.class_name ?? "—"}</TableCell>
+                  <TableCell className="text-right font-display text-lg font-semibold">{student.balance}</TableCell>
+                  <TableCell className="text-right">{student.used_classes}</TableCell>
+                  <TableCell>{student.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}</TableCell>
+                  <TableCell className="text-right">
+                    <Button asChild variant="outline" size="sm">
+                      <Link to="/admin/students/$studentId" params={{ studentId: student.id }}>
+                        管理
+                      </Link>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableCard>
+      )}
+      <StudentFormDialog open={creating} onClose={() => setCreating(false)} />
+    </>
+  );
+}

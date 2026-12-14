@@ -1,0 +1,384 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { TableCard } from "@/components/admin-shell";
+import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
+import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/states";
+import { Pill } from "@/components/status-badge";
+import { StudentFormDialog } from "@/components/student-form-dialog";
+import { useAction } from "@/hooks/use-action";
+import { addParentLink, postTransaction, removeParentLink, reverseTransaction } from "@/lib/admin.functions";
+import { displayPhone, formatDateTime, normalizeTaiwanMobile, signed, TXN_TYPE_LABEL } from "@/lib/format";
+import { linksQuery, studentQuery, transactionsQuery } from "@/lib/queries";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/admin/students/$studentId")({
+  component: StudentDetailPage,
+});
+
+type TxnType = "add" | "regular_deduction" | "manual_adjustment";
+
+const TXN_HELP: Record<TxnType, string> = {
+  add: "購買或贈送堂數時使用，填入要增加的堂數。",
+  regular_deduction: "學生上了一般課程後扣堂，填入要扣除的堂數。",
+  manual_adjustment: "更正錯誤時使用。正數為增加、負數為減少，必須填寫原因。",
+};
+
+function TransactionDialog({ studentId, open, onClose }: { studentId: string; open: boolean; onClose: () => void }) {
+  const [type, setType] = useState<TxnType>("add");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [errors, setErrors] = useState<{ amount?: string; note?: string }>({});
+  const post = useAction(postTransaction, "已登記堂數異動", onClose);
+
+  useEffect(() => {
+    if (!open) return;
+    setType("add");
+    setAmount("");
+    setNote("");
+    setErrors({});
+  }, [open]);
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !post.isPending && onClose()}>
+      <DialogContent className="max-w-md">
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const value = Number(amount);
+            const next: { amount?: string; note?: string } = {};
+            if (!/^-?\d+$/.test(amount.trim()) || value === 0 || Math.abs(value) > 500) {
+              next.amount = "請輸入 1 到 500 之間的整數";
+            } else if (type !== "manual_adjustment" && value < 0) {
+              next.amount = "請填正數";
+            }
+            if (type === "manual_adjustment" && note.trim() === "") next.note = "人工調整必須填寫原因";
+            setErrors(next);
+            if (next.amount || next.note) return;
+            post.mutate({ studentId, type, amount: value, note: note.trim() });
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>登記堂數異動</DialogTitle>
+            <DialogDescription>每一筆異動都會永久保留在紀錄中，如有錯誤請用「撤銷」更正。</DialogDescription>
+          </DialogHeader>
+          <div className="my-4 space-y-4">
+            <div>
+              <Label htmlFor="txn-type">異動類型</Label>
+              <Select value={type} onValueChange={(v) => setType(v as TxnType)}>
+                <SelectTrigger id="txn-type" className="mt-1.5">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="add">增加堂數</SelectItem>
+                  <SelectItem value="regular_deduction">一般課程扣堂</SelectItem>
+                  <SelectItem value="manual_adjustment">人工調整</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="mt-1 text-xs text-muted-foreground">{TXN_HELP[type]}</p>
+            </div>
+            <div>
+              <Label htmlFor="txn-amount">堂數</Label>
+              <Input
+                id="txn-amount"
+                className="mt-1.5"
+                inputMode="numeric"
+                value={amount}
+                maxLength={5}
+                placeholder={type === "manual_adjustment" ? "例如 2 或 -1" : "例如 10"}
+                onChange={(e) => setAmount(e.target.value)}
+              />
+              <FieldError message={errors.amount} />
+            </div>
+            <div>
+              <Label htmlFor="txn-note">備註{type === "manual_adjustment" ? "（必填）" : "（選填）"}</Label>
+              <Textarea id="txn-note" className="mt-1.5" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+              <FieldError message={errors.note} />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={post.isPending}>
+              取消
+            </Button>
+            <Button type="submit" disabled={post.isPending}>
+              {post.isPending ? "登記中…" : "確認登記"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ParentLinks({ studentId }: { studentId: string }) {
+  const links = useQuery(linksQuery(studentId));
+  const [phone, setPhone] = useState("");
+  const [relationship, setRelationship] = useState("");
+  const [error, setError] = useState<string>();
+  const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
+  const add = useAction(addParentLink, "已綁定家長手機", () => {
+    setPhone("");
+    setRelationship("");
+  });
+  const remove = useAction(removeParentLink, "已解除綁定", () => setDialog(null));
+
+  return (
+    <section className="space-y-3">
+      <h2 className="font-display text-xl font-semibold">家長綁定</h2>
+      <p className="text-sm text-muted-foreground">家長用這裡登記的手機號碼登入後，就能看到這位學生。一位學生可綁定多支手機。</p>
+      {links.isPending ? (
+        <LoadingRows rows={1} />
+      ) : links.isError ? (
+        <ErrorState onRetry={() => void links.refetch()} />
+      ) : links.data.length === 0 ? (
+        <EmptyState title="尚未綁定家長手機" hint="綁定後家長才能在自己的帳號看到這位學生。" />
+      ) : (
+        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          {links.data.map((link) => (
+            <li key={link.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <p className="font-medium">{displayPhone(link.parent_phone)}</p>
+                <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  {link.relationship ?? "未填稱謂"}
+                  {link.parent_user_id ? <Pill tone="success">家長已登入過</Pill> : <Pill tone="muted">家長尚未登入</Pill>}
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setDialog({
+                    title: "解除綁定？",
+                    description: `${displayPhone(link.parent_phone)} 將無法再看到這位學生的資料。`,
+                    confirmLabel: "解除綁定",
+                    destructive: true,
+                    hideNote: true,
+                    onConfirm: () => remove.mutate({ id: link.id }),
+                  })
+                }
+              >
+                解除
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        noValidate
+        className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!normalizeTaiwanMobile(phone)) {
+            setError("請輸入正確的手機號碼（09 開頭共 10 碼）");
+            return;
+          }
+          setError(undefined);
+          add.mutate({ studentId, phone, relationship: relationship.trim() });
+        }}
+      >
+        <div>
+          <Label htmlFor="link-phone">家長手機號碼</Label>
+          <Input
+            id="link-phone"
+            className="mt-1.5"
+            type="tel"
+            inputMode="tel"
+            placeholder="0912 345 678"
+            value={phone}
+            maxLength={20}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+        </div>
+        <div>
+          <Label htmlFor="link-relationship">稱謂（選填）</Label>
+          <Input
+            id="link-relationship"
+            className="mt-1.5"
+            placeholder="例如：媽媽"
+            value={relationship}
+            maxLength={30}
+            onChange={(e) => setRelationship(e.target.value)}
+          />
+        </div>
+        <Button type="submit" disabled={add.isPending}>
+          {add.isPending ? "綁定中…" : "綁定手機"}
+        </Button>
+        <div className="sm:col-span-3">
+          <FieldError message={error} />
+        </div>
+      </form>
+      <NoteDialog config={dialog} pending={remove.isPending} onClose={() => setDialog(null)} />
+    </section>
+  );
+}
+
+function StudentDetailPage() {
+  const { studentId } = Route.useParams();
+  const student = useQuery(studentQuery(studentId));
+  const transactions = useQuery(transactionsQuery(studentId));
+  const [editing, setEditing] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
+  const reverse = useAction(reverseTransaction, "已撤銷這筆異動", () => setDialog(null));
+
+  const back = (
+    <Link to="/admin/students" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <ArrowLeft className="size-4" aria-hidden />
+      返回學生列表
+    </Link>
+  );
+
+  if (student.isPending || transactions.isPending) {
+    return (
+      <>
+        {back}
+        <div className="mt-4">
+          <LoadingRows rows={4} />
+        </div>
+      </>
+    );
+  }
+  if (student.isError || transactions.isError) {
+    return (
+      <>
+        {back}
+        <div className="mt-4">
+          <ErrorState
+            onRetry={() => {
+              void student.refetch();
+              void transactions.refetch();
+            }}
+          />
+        </div>
+      </>
+    );
+  }
+  if (!student.data) {
+    return (
+      <>
+        {back}
+        <div className="mt-4">
+          <EmptyState title="找不到這位學生" />
+        </div>
+      </>
+    );
+  }
+
+  const data = student.data;
+  const reversedIds = new Set(transactions.data.map((t) => t.reverses_transaction_id).filter((id) => id !== null));
+
+  return (
+    <div className="space-y-8">
+      <div>
+        {back}
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+          <div className="min-w-0">
+            <h1 className="flex flex-wrap items-center gap-2 font-display text-2xl font-semibold">
+              {data.name}
+              {data.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}
+            </h1>
+            <p className="text-sm text-muted-foreground">{data.class_name ?? "尚未設定班級"}</p>
+          </div>
+          <Button variant="outline" onClick={() => setEditing(true)}>
+            編輯資料
+          </Button>
+        </div>
+      </div>
+
+      <section className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-stretch">
+        <div className="rounded-2xl bg-brand-soft px-5 py-4 text-brand-ink">
+          <p className="text-sm">剩餘堂數</p>
+          <p className="font-display text-5xl font-semibold">{data.balance}</p>
+        </div>
+        <div className="rounded-2xl bg-muted px-5 py-4">
+          <p className="text-sm text-muted-foreground">已使用堂數</p>
+          <p className="font-display text-5xl font-semibold">{data.used_classes}</p>
+        </div>
+        <Button className="h-auto min-h-12 px-6" onClick={() => setPosting(true)}>
+          登記堂數異動
+        </Button>
+      </section>
+
+      <ParentLinks studentId={studentId} />
+
+      <section className="space-y-3">
+        <h2 className="font-display text-xl font-semibold">堂數異動紀錄</h2>
+        {transactions.data.length === 0 ? (
+          <EmptyState title="尚無異動紀錄" hint="按「登記堂數異動」登記這位學生目前的堂數。" />
+        ) : (
+          <TableCard>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>時間</TableHead>
+                  <TableHead>類型</TableHead>
+                  <TableHead className="text-right">異動</TableHead>
+                  <TableHead className="text-right">異動後</TableHead>
+                  <TableHead>備註</TableHead>
+                  <TableHead className="text-right">操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transactions.data.map((txn) => {
+                  const reversed = reversedIds.has(txn.id);
+                  return (
+                    <TableRow key={txn.id}>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(txn.created_at)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{TXN_TYPE_LABEL[txn.type]}</TableCell>
+                      <TableCell
+                        className={cn(
+                          "text-right font-semibold",
+                          txn.amount > 0 ? "text-success-ink" : txn.amount < 0 ? "text-danger-ink" : "text-muted-foreground",
+                        )}
+                      >
+                        {signed(txn.amount)}
+                      </TableCell>
+                      <TableCell className="text-right">{txn.balance_after}</TableCell>
+                      <TableCell className="min-w-40 text-muted-foreground">{txn.note ?? "—"}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        {reversed ? (
+                          <Pill tone="muted">已撤銷</Pill>
+                        ) : txn.type === "reversal" || txn.amount === 0 ? null : (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setDialog({
+                                title: "撤銷這筆異動？",
+                                description: `將新增一筆「撤銷／退回」紀錄（${signed(-txn.amount)} 堂），原紀錄會保留。`,
+                                confirmLabel: "確認撤銷",
+                                noteLabel: "撤銷原因",
+                                noteRequired: true,
+                                destructive: true,
+                                onConfirm: (note) => reverse.mutate({ id: txn.id, note }),
+                              })
+                            }
+                          >
+                            撤銷
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableCard>
+        )}
+      </section>
+
+      <StudentFormDialog open={editing} student={data} onClose={() => setEditing(false)} />
+      <TransactionDialog studentId={studentId} open={posting} onClose={() => setPosting(false)} />
+      <NoteDialog config={dialog} pending={reverse.isPending} onClose={() => setDialog(null)} />
+    </div>
+  );
+}

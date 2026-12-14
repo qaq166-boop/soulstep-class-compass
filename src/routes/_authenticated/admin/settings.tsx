@@ -1,0 +1,91 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/admin-shell";
+import { ErrorState, FieldError, LoadingRows } from "@/components/states";
+import { useAction } from "@/hooks/use-action";
+import { updateSettings } from "@/lib/admin.functions";
+import { settingsQuery } from "@/lib/queries";
+
+export const Route = createFileRoute("/_authenticated/admin/settings")({
+  component: SettingsPage,
+});
+
+const FIELDS = [
+  { key: "makeupCompletion", label: "補課完成扣堂數", hint: "老師按下「完成補課」時扣除的堂數。預設 1。" },
+  { key: "noShow", label: "補課未到扣堂數", hint: "登記「未到」時扣除的堂數。預設 0（不扣堂，只留紀錄）。" },
+  { key: "cancellation", label: "家長取消預約扣堂數", hint: "家長自行取消時扣除的堂數。預設 0（不扣堂，只留紀錄）。" },
+] as const;
+
+type Key = (typeof FIELDS)[number]["key"];
+
+function SettingsPage() {
+  const settings = useQuery(settingsQuery());
+  const [values, setValues] = useState<Record<Key, string>>({ makeupCompletion: "1", noShow: "0", cancellation: "0" });
+  const [error, setError] = useState<string>();
+  const save = useAction(updateSettings, "已儲存規則設定");
+
+  useEffect(() => {
+    if (!settings.data) return;
+    setValues({
+      makeupCompletion: String(settings.data.makeup_completion_deduction),
+      noShow: String(settings.data.no_show_deduction),
+      cancellation: String(settings.data.cancellation_deduction),
+    });
+  }, [settings.data]);
+
+  return (
+    <>
+      <PageHeader title="規則設定" description="送出申請與核准都不會扣堂；以下規則決定完成、未到與取消時的堂數處理。" />
+      {settings.isPending ? (
+        <LoadingRows rows={3} />
+      ) : settings.isError ? (
+        <ErrorState onRetry={() => void settings.refetch()} />
+      ) : (
+        <form
+          noValidate
+          className="max-w-xl space-y-5 rounded-2xl border border-border bg-card p-5 shadow-soft"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const parsed = FIELDS.map((f) => values[f.key].trim());
+            if (parsed.some((v) => !/^\d+$/.test(v) || Number(v) > 10)) {
+              setError("每一項請填 0 到 10 的整數");
+              return;
+            }
+            setError(undefined);
+            save.mutate({
+              makeupCompletion: Number(values.makeupCompletion),
+              noShow: Number(values.noShow),
+              cancellation: Number(values.cancellation),
+            });
+          }}
+        >
+          {FIELDS.map((field) => (
+            <div key={field.key}>
+              <Label htmlFor={`setting-${field.key}`}>{field.label}</Label>
+              <Input
+                id={`setting-${field.key}`}
+                className="mt-1.5 max-w-32"
+                inputMode="numeric"
+                maxLength={2}
+                value={values[field.key]}
+                onChange={(e) => setValues((prev) => ({ ...prev, [field.key]: e.target.value }))}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">{field.hint}</p>
+            </div>
+          ))}
+          <FieldError message={error} />
+          <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
+            規則變更只影響之後的操作，已寫入的堂數異動紀錄不會被改寫。扣堂數超過學生剩餘堂數時，未到與取消最多扣到 0。
+          </p>
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? "儲存中…" : "儲存設定"}
+          </Button>
+        </form>
+      )}
+    </>
+  );
+}

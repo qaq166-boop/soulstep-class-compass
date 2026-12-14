@@ -1,0 +1,84 @@
+import type { Database } from "@/integrations/supabase/types";
+
+type Enums = Database["public"]["Enums"];
+
+/** Taiwan mobile number -> digits with country code (886912345678), the form the database stores. */
+export function normalizeTaiwanMobile(input: string): string | null {
+  const compact = input.replace(/[\s\-()]/g, "");
+  if (!/^\+?\d+$/.test(compact)) return null;
+  const digits = compact.replace(/^\+/, "");
+  if (/^09\d{8}$/.test(digits)) return `886${digits.slice(1)}`;
+  if (/^8869\d{8}$/.test(digits)) return digits;
+  return null;
+}
+
+export function displayPhone(stored: string | null | undefined): string {
+  if (!stored) return "";
+  const digits = stored.replace(/\D/g, "");
+  if (/^8869\d{8}$/.test(digits)) {
+    const local = `0${digits.slice(3)}`;
+    return `${local.slice(0, 4)}-${local.slice(4, 7)}-${local.slice(7)}`;
+  }
+  return stored;
+}
+
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+export function formatSlotDate(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  const weekday = WEEKDAYS[new Date(y, m - 1, d).getDay()] ?? "";
+  return `${y}/${m}/${d}（${weekday}）`;
+}
+
+export const hm = (time: string) => time.slice(0, 5);
+
+export function formatSlot(slot: { slot_date: string; start_time: string; end_time: string }) {
+  return `${formatSlotDate(slot.slot_date)} ${hm(slot.start_time)}–${hm(slot.end_time)}`;
+}
+
+export function formatDateTime(iso: string): string {
+  return new Intl.DateTimeFormat("zh-TW", {
+    timeZone: "Asia/Taipei",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
+}
+
+export function todayInTaipei(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(new Date());
+}
+
+export const BOOKING_STATUS_LABEL: Record<Enums["booking_status"], string> = {
+  pending: "待審核",
+  approved: "已核准",
+  rejected: "未核准",
+  completed: "已完成",
+  cancelled: "已取消",
+  no_show: "未到",
+};
+
+export const SLOT_STATUS_LABEL: Record<Enums["slot_status"], string> = {
+  open: "開放預約",
+  closed: "停止預約",
+  cancelled: "已取消",
+};
+
+export const TXN_TYPE_LABEL: Record<Enums["balance_txn_type"], string> = {
+  add: "增加堂數",
+  regular_deduction: "一般課程扣堂",
+  makeup_completed: "補課完成",
+  manual_adjustment: "人工調整",
+  reversal: "撤銷／退回",
+  no_show: "補課未到",
+  cancellation: "取消預約",
+};
+
+export function signed(amount: number): string {
+  if (amount > 0) return `+${amount}`;
+  return String(amount);
+}
