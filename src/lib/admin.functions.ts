@@ -10,7 +10,7 @@ const note = z.string().trim().max(300);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 export const saveStudent = createServerFn({ method: "POST" })
-  .middleware([.middleware([serverFunctionAuth, requireSupabaseAuth])
+.middleware([serverFunctionAuth, requireSupabaseAuth])
   .inputValidator((d) =>
     z
       .object({
