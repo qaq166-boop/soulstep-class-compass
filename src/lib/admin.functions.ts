@@ -1,4 +1,3 @@
-import { serverFunctionAuth } from "@/integrations/supabase/server-function-auth";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -10,7 +9,7 @@ const note = z.string().trim().max(300);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 export const saveStudent = createServerFn({ method: "POST" })
-.middleware([serverFunctionAuth, requireSupabaseAuth])
+  .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
     z
       .object({
