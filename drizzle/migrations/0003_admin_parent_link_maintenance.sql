@@ -1,0 +1,2 @@
+GRANT UPDATE (parent_phone,relationship) ON public.parent_student_links TO authenticated;
+CREATE POLICY "Admins update links" ON public.parent_student_links FOR UPDATE TO authenticated USING ((SELECT public.has_role((SELECT auth.uid()),'admin'))) WITH CHECK ((SELECT public.has_role((SELECT auth.uid()),'admin')));

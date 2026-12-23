@@ -25,11 +25,13 @@ type Key = (typeof FIELDS)[number]["key"];
 function SettingsPage() {
   const settings = useQuery(settingsQuery());
   const [values, setValues] = useState<Record<Key, string>>({ makeupCompletion: "1", noShow: "0", cancellation: "0" });
+  const [smsActivationEnabled, setSmsActivationEnabled] = useState(false);
   const [error, setError] = useState<string>();
   const save = useAction(updateSettings, "已儲存規則設定");
 
   useEffect(() => {
     if (!settings.data) return;
+    setSmsActivationEnabled(settings.data.parent_sms_activation_enabled);
     setValues({
       makeupCompletion: String(settings.data.makeup_completion_deduction),
       noShow: String(settings.data.no_show_deduction),
@@ -60,6 +62,7 @@ function SettingsPage() {
               makeupCompletion: Number(values.makeupCompletion),
               noShow: Number(values.noShow),
               cancellation: Number(values.cancellation),
+              smsActivationEnabled,
             });
           }}
         >
@@ -77,6 +80,14 @@ function SettingsPage() {
               <p className="mt-1 text-xs text-muted-foreground">{field.hint}</p>
             </div>
           ))}
+          <section className="space-y-2 rounded-xl border border-border p-4">
+            <h2 className="font-semibold">家長首次啟用</h2>
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" className="mt-1 size-4 shrink-0" checked={smsActivationEnabled} onChange={(e) => setSmsActivationEnabled(e.target.checked)} />
+              <span>我已設定簡訊供應商並完成收訊測試，開放家長首次啟用</span>
+            </label>
+            <p className="text-xs leading-relaxed text-muted-foreground">預設關閉。此開關不會替您設定供應商。請先開啟手機驗證（不可自動確認）、設定 OTP 限額及簡訊模板，再開放；已啟用家長仍可用密碼登入。</p>
+          </section>
           <FieldError message={error} />
           <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
             規則變更只影響之後的操作，已寫入的堂數異動紀錄不會被改寫。扣堂數超過學生剩餘堂數時，未到與取消最多扣到 0。

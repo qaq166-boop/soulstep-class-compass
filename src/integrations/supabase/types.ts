@@ -20,6 +20,7 @@ export type Database = {
           id: boolean
           makeup_completion_deduction: number
           no_show_deduction: number
+          parent_sms_activation_enabled: boolean
           updated_at: string
           updated_by: string | null
         }
@@ -29,6 +30,7 @@ export type Database = {
           id?: boolean
           makeup_completion_deduction?: number
           no_show_deduction?: number
+          parent_sms_activation_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -37,6 +39,7 @@ export type Database = {
           id?: boolean
           makeup_completion_deduction?: number
           no_show_deduction?: number
+          parent_sms_activation_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -270,6 +273,42 @@ export type Database = {
         }
         Relationships: []
       }
+      parent_account_access: {
+        Row: {
+          activated_at: string
+          status: string
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+          verified_phone: string
+        }
+        ComputedFields: never
+        Insert: {
+          activated_at?: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+          verified_phone: string
+        }
+        Update: {
+          activated_at?: string
+          status?: string
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+          verified_phone?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parent_account_access_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       parent_student_links: {
         Row: {
           created_at: string
@@ -450,11 +489,16 @@ export type Database = {
       }
       bootstrap_first_admin: { Args: { p_user: string }; Returns: boolean }
       cancel_my_booking: { Args: { p_booking: string }; Returns: undefined }
+      check_parent_registration: { Args: { p_phone: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
+        Returns: boolean
+      }
+      parent_password_session: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
       request_makeup_booking: {

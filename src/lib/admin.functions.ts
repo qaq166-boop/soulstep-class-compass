@@ -56,6 +56,22 @@ export const addParentLink = createServerFn({ method: "POST" })
     );
   });
 
+export const updateParentLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({ id: z.uuid(), phone: z.string().max(30), relationship: z.string().trim().max(30) }).parse(data))
+  .handler(async ({ data, context }): Promise<ActionResult> => {
+    const phone = normalizeTaiwanMobile(data.phone);
+    if (!phone) return { ok: false, error: "請輸入正確的台灣手機號碼" };
+    return runAdminAction(context.supabase, context.userId, () => context.supabase.from("parent_student_links")
+      .update({ parent_phone: phone, relationship: data.relationship || null }).eq("id", data.id));
+  });
+
+export const setParentAccess = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data) => z.object({ userId: z.uuid(), suspended: z.boolean() }).parse(data))
+  .handler(async ({ data, context }) => runAdminAction(context.supabase, context.userId, () => context.supabase
+    .from("parent_account_access").update({ status: data.suspended ? "suspended" : "active", updated_by: context.userId }).eq("user_id", data.userId)));
+
 export const removeParentLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.uuid() }).parse(d))
@@ -181,7 +197,7 @@ const rule = z.number().int().min(0).max(10);
 export const updateSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({ makeupCompletion: rule, noShow: rule, cancellation: rule }).parse(d),
+    z.object({ makeupCompletion: rule, noShow: rule, cancellation: rule, smsActivationEnabled: z.boolean() }).parse(d),
   )
   .handler(async ({ data, context }) =>
     runAdminAction(context.supabase, context.userId, () =>
@@ -191,6 +207,7 @@ export const updateSettings = createServerFn({ method: "POST" })
           makeup_completion_deduction: data.makeupCompletion,
           no_show_deduction: data.noShow,
           cancellation_deduction: data.cancellation,
+          parent_sms_activation_enabled: data.smsActivationEnabled,
           updated_by: context.userId,
         })
         .eq("id", true),

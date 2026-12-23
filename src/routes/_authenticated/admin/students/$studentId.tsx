@@ -15,9 +15,9 @@ import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/st
 import { Pill } from "@/components/status-badge";
 import { StudentFormDialog } from "@/components/student-form-dialog";
 import { useAction } from "@/hooks/use-action";
-import { addParentLink, postTransaction, removeParentLink, reverseTransaction } from "@/lib/admin.functions";
+import { addParentLink, updateParentLink, setParentAccess, postTransaction, removeParentLink, reverseTransaction } from "@/lib/admin.functions";
 import { displayPhone, formatDateTime, normalizeTaiwanMobile, signed, TXN_TYPE_LABEL } from "@/lib/format";
-import { linksQuery, studentQuery, transactionsQuery } from "@/lib/queries";
+import { linksQuery, parentAccessQuery, studentQuery, transactionsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/students/$studentId")({
@@ -121,6 +121,8 @@ function TransactionDialog({ studentId, open, onClose }: { studentId: string; op
 
 function ParentLinks({ studentId }: { studentId: string }) {
   const links = useQuery(linksQuery(studentId));
+  const access = useQuery(parentAccessQuery((links.data ?? []).flatMap((link) => link.parent_user_id ? [link.parent_user_id] : [])));
+  const [editingLink, setEditingLink] = useState<string | null>(null);
   const [phone, setPhone] = useState("");
   const [relationship, setRelationship] = useState("");
   const [error, setError] = useState<string>();
@@ -129,12 +131,14 @@ function ParentLinks({ studentId }: { studentId: string }) {
     setPhone("");
     setRelationship("");
   });
+  const update = useAction(updateParentLink, "已更新家長登記", () => { setEditingLink(null); setPhone(""); setRelationship(""); });
+  const suspend = useAction(setParentAccess, "已更新家長帳號存取狀態", () => setDialog(null));
   const remove = useAction(removeParentLink, "已解除綁定", () => setDialog(null));
 
   return (
     <section className="space-y-3">
       <h2 className="font-display text-xl font-semibold">家長綁定</h2>
-      <p className="text-sm text-muted-foreground">家長用這裡登記的手機號碼登入後，就能看到這位學生。一位學生可綁定多支手機。</p>
+      <p className="text-sm text-muted-foreground">請先登記家長手機；家長首次設定密碼並完成手機驗證後，才可看到這位學生。同一支手機可登記多位孩子；換號須先人工核對，不能以新號碼接管原帳號。</p>
       {links.isPending ? (
         <LoadingRows rows={1} />
       ) : links.isError ? (
@@ -149,9 +153,15 @@ function ParentLinks({ studentId }: { studentId: string }) {
                 <p className="font-medium">{displayPhone(link.parent_phone)}</p>
                 <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                   {link.relationship ?? "未填稱謂"}
-                  {link.parent_user_id ? <Pill tone="success">家長已登入過</Pill> : <Pill tone="muted">家長尚未登入</Pill>}
+                  {access.data?.find((row) => row.user_id === link.parent_user_id)?.status === "suspended" ? <Pill tone="warning">帳號已暫停</Pill> : link.parent_user_id ? <Pill tone="success">已驗證並關聯帳號</Pill> : <Pill tone="muted">已登記・待首次驗證</Pill>}
                 </p>
               </div>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="outline" size="sm" onClick={() => { setEditingLink(link.id); setPhone(displayPhone(link.parent_phone)); setRelationship(link.relationship ?? ""); setError(undefined); }}>編輯手機</Button>
+                {link.parent_user_id && <Button variant="outline" size="sm" disabled={access.isPending || access.isError} onClick={() => {
+                  const suspended = access.data?.find((row) => row.user_id === link.parent_user_id)?.status === "suspended";
+                  setDialog({ title: suspended ? "恢復帳號存取？" : "暫停帳號存取？", description: suspended ? "請先人工核對原家長身分；此操作不會更改手機、密碼或孩子綁定。" : "此家長將無法存取所有已綁定孩子。原帳號與紀錄保留，適用於門號遺失或復原調查。", confirmLabel: suspended ? "已核對身分，恢復存取" : "暫停存取", hideNote: true, onConfirm: () => suspend.mutate({ userId: link.parent_user_id!, suspended: !suspended }) });
+                }}>{access.data?.find((row) => row.user_id === link.parent_user_id)?.status === "suspended" ? "恢復存取" : "暫停帳號"}</Button>}
               <Button
                 variant="outline"
                 size="sm"
@@ -168,6 +178,7 @@ function ParentLinks({ studentId }: { studentId: string }) {
               >
                 解除
               </Button>
+              </div>
             </li>
           ))}
         </ul>
@@ -182,7 +193,8 @@ function ParentLinks({ studentId }: { studentId: string }) {
             return;
           }
           setError(undefined);
-          add.mutate({ studentId, phone, relationship: relationship.trim() });
+          if (editingLink) update.mutate({ id: editingLink, phone, relationship: relationship.trim() });
+          else add.mutate({ studentId, phone, relationship: relationship.trim() });
         }}
       >
         <div>
@@ -209,14 +221,15 @@ function ParentLinks({ studentId }: { studentId: string }) {
             onChange={(e) => setRelationship(e.target.value)}
           />
         </div>
-        <Button type="submit" disabled={add.isPending}>
-          {add.isPending ? "綁定中…" : "綁定手機"}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="submit" disabled={add.isPending || update.isPending}>{add.isPending || update.isPending ? "儲存中…" : editingLink ? "儲存手機登記" : "綁定手機"}</Button>
+          {editingLink && <Button type="button" variant="ghost" disabled={update.isPending} onClick={() => { setEditingLink(null); setPhone(""); setRelationship(""); }}>取消編輯</Button>}
+        </div>
         <div className="sm:col-span-3">
           <FieldError message={error} />
         </div>
       </form>
-      <NoteDialog config={dialog} pending={remove.isPending} onClose={() => setDialog(null)} />
+      <NoteDialog config={dialog} pending={remove.isPending || suspend.isPending} onClose={() => setDialog(null)} />
     </section>
   );
 }

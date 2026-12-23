@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Parent authentication
+- Keep teacher email/password authentication on the existing generated Auth client; parent activation uses teacher-created links and Auth lifecycle validation, not public profile phone values.
+- Require a verified, active stable parent identity and password-authenticated session for child-data RLS and parent RPCs; SMS-only sessions must never authorize existing child records.
+- Keep phone/password recovery fail-closed until an administrator has an implemented, audited identity-verification procedure; do not add an SMS-only reset bypass.
+- Test migrations with in-memory PGlite fixtures only; never create real students or modify managed Auth users to exercise tests.

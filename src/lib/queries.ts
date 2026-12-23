@@ -117,7 +117,7 @@ export const settingsQuery = () =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("app_settings")
-        .select("makeup_completion_deduction, no_show_deduction, cancellation_deduction, updated_at")
+        .select("makeup_completion_deduction, no_show_deduction, cancellation_deduction, parent_sms_activation_enabled, updated_at")
         .maybeSingle();
       if (error) throw error;
       return data;
@@ -150,3 +150,13 @@ export const dashboardQuery = () =>
       };
     },
   });
+
+export const parentAccessQuery = (userIds: string[]) => queryOptions({
+  queryKey: ["parent-access", [...new Set(userIds)].sort()],
+  queryFn: async () => {
+    if (userIds.length === 0) return [];
+    const { data, error } = await supabase.from("parent_account_access").select("user_id, status").in("user_id", [...new Set(userIds)]);
+    if (error) throw error;
+    return data;
+  },
+});

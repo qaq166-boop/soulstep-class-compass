@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AdminLoginRouteImport } from './routes/admin-login'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DemoRouteImport } from './routes/demo'
+import { Route as ParentRecoveryRouteImport } from './routes/parent-recovery'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AuthenticatedAdminRouteRouteImport } from './routes/_authenticated/admin/route'
 import { Route as AuthenticatedAdminSetupRouteImport } from './routes/_authenticated/admin-setup'
@@ -49,6 +50,11 @@ const AuthRoute = AuthRouteImport.update({
 const DemoRoute = DemoRouteImport.update({
   id: '/demo',
   path: '/demo',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ParentRecoveryRoute = ParentRecoveryRouteImport.update({
+  id: '/parent-recovery',
+  path: '/parent-recovery',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/admin-login': typeof AdminLoginRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
+  '/parent-recovery': typeof ParentRecoveryRoute
   '/setup': typeof SetupRoute
   '/admin': typeof AuthenticatedAdminRouteRouteWithChildren
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
@@ -140,6 +147,7 @@ export interface FileRoutesByTo {
   '/admin-login': typeof AdminLoginRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
+  '/parent-recovery': typeof ParentRecoveryRoute
   '/setup': typeof SetupRoute
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/book': typeof AuthenticatedBookRoute
@@ -159,6 +167,7 @@ export interface FileRoutesById {
   '/admin-login': typeof AdminLoginRoute
   '/auth': typeof AuthRoute
   '/demo': typeof DemoRoute
+  '/parent-recovery': typeof ParentRecoveryRoute
   '/setup': typeof SetupRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRouteRouteWithChildren
   '/_authenticated/admin-setup': typeof AuthenticatedAdminSetupRoute
@@ -179,6 +188,7 @@ export interface FileRouteTypes {
     | '/admin-login'
     | '/auth'
     | '/demo'
+    | '/parent-recovery'
     | '/setup'
     | '/admin'
     | '/admin-setup'
@@ -197,6 +207,7 @@ export interface FileRouteTypes {
     | '/admin-login'
     | '/auth'
     | '/demo'
+    | '/parent-recovery'
     | '/setup'
     | '/admin-setup'
     | '/book'
@@ -215,6 +226,7 @@ export interface FileRouteTypes {
     | '/admin-login'
     | '/auth'
     | '/demo'
+    | '/parent-recovery'
     | '/setup'
     | '/_authenticated/admin'
     | '/_authenticated/admin-setup'
@@ -235,6 +247,7 @@ export interface RootRouteChildren {
   AdminLoginRoute: typeof AdminLoginRoute
   AuthRoute: typeof AuthRoute
   DemoRoute: typeof DemoRoute
+  ParentRecoveryRoute: typeof ParentRecoveryRoute
   SetupRoute: typeof SetupRoute
 }
 
@@ -273,6 +286,13 @@ declare module '@tanstack/react-router' {
       path: '/demo'
       fullPath: '/demo'
       preLoaderRoute: typeof DemoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/parent-recovery': {
+      id: '/parent-recovery'
+      path: '/parent-recovery'
+      fullPath: '/parent-recovery'
+      preLoaderRoute: typeof ParentRecoveryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -412,6 +432,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminLoginRoute: AdminLoginRoute,
   AuthRoute: AuthRoute,
   DemoRoute: DemoRoute,
+  ParentRecoveryRoute: ParentRecoveryRoute,
   SetupRoute: SetupRoute,
 }
 export const routeTree = rootRouteImport
