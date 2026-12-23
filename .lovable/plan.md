@@ -68,7 +68,7 @@
 - 初始建帳限制不等於後續 OTP 寄送限制。另查 `Send SMS` Hook 是否能拒絕不允許的 OTP／復原／換號請求。若不可設定，不假裝前端能關掉既有 Auth OTP API。[3](https://supabase.com/docs/guides/auth/auth-hooks)
 - 特別驗證既有 phone/password 帳號經 SMS OTP 登入後，能否繞過目前密碼直接 `updateUser({ password })`。不能把手機 OTP session 當成 email `type=recovery` session，不能在未測試前承諾 `require_current_password` 的豁免或保護。
 
-若原生設定無法阻止直接 API 繞過「老師批准復原」的規則，先回報具體測試结果及限制，不交付成「已杜絕手機回收接管」。也不擅自改用其他身分系統。
+若原生設定無法阻止直接 API 繞過「老師批准復原」的規則，先回報具體測試結果及限制，不交付成「已杜絕手機回收接管」。也不擅自改用其他身分系統。
 
 ### 2. 修正資料授權與綁定
 
@@ -88,32 +88,32 @@
 | --- | --- |
 | `profiles` | 保留本人／管理員讀取；一般家長不能更新 phone |
 | `parent_account_access`（新增） | RLS 開啟；本人只讀自己的狀態、管理員依角色管理，匿名無存取權 |
-| `parent_student_links` | 家長只读有效本人連結；建立、解除、重綁仍限管理員；不增加匿名手機查詢政策 |
+| `parent_student_links` | 家長只讀有效本人連結；建立、解除、重綁仍限管理員；不增加匿名手機查詢政策 |
 | `students` | 家長 SELECT 加入有效授權；管理員分支與寫入權限保留 |
 | `class_balance_transactions`、`makeup_bookings`、`attendance_records` | 同步強化 SELECT，繼續禁止家長直接寫入 |
 | `makeup_slots` | 家長須有有效授權連結才可讀取；管理員分支保留 |
-| `request_makeup_booking`、`cancel_my_booking` | RPC 內也检查有效授權，避免 RLS 改了但 SECURITY DEFINER 仍放行 |
+| `request_makeup_booking`、`cancel_my_booking` | RPC 內也檢查有效授權，避免 RLS 改了但 SECURITY DEFINER 仍放行 |
 
 授權函式若使用 SECURITY DEFINER，固定 search_path、限制 execute grants，避免洩漏 Auth 私人欄位與 RLS 遞迴。匿名註冊檢查只能回一般結果，不回傳學生名單、帳號存在與否、堂數或電話名冊。
 
 ### 4. 家長登入與持續登入
 
 - `/auth` 預設手機＋密碼登入；另提供首次註冊、設定／確認密碼、SMS 驗證、重寄倒數、錯誤與成功狀態。
-- 伺服器與 Auth 層重複檢查登記资格；前端檢查只改善操作，不能作安全邊界。
+- 伺服器與 Auth 層重複檢查登記資格；前端檢查只改善操作，不能作安全邊界。
 - 密碼預設規劃至少 12 字元，提供顯示／隱藏，接受密碼管理器；實作時同步 Auth 密碼政策，不自行套用老師現有的 72 字元上限。
 - 未登記、密碼錯誤、帳號不存在使用不洩漏名冊的提示；已登入但無有效綁定顯示聯絡老師，不顯示其他孩子。
 - 預設保留現在的持續登入，頁面標示私人裝置適用；不保存密碼、不承諾永久登入。
-- 若提供「記住我」切換：勾選跨重開保存，不勾選僅此分頁 session；自有儲存包裝須保留預覽登入桥接且不能切換後殘留旧 token。登出清除 token、記住選項與孩子快取。
+- 若提供「記住我」切換：勾選跨重開保存，不勾選僅此分頁 session；自有儲存包裝須保留預覽登入橋接且不能切換後殘留舊 token。登出清除 token、記住選項與孩子快取。
 
 ### 5. 忘記密碼、換號與回收風險
 
 **建議第一版預設採老師協助的受控復原，不提供只憑 SMS 即重設的自助流程。**
 
-- 純手機帳號不能使用 `resetPasswordForEmail`。原生 SMS OTP 驗證會登入既有帳號，不是隔離的「只能改密碼」復原權限；直接做 SMS → updateUser 会放大號碼回收風險。
-- 老師先核對家長身分再批准一次性、有期限的復原；期間停用資料授權，完成後恢復，留下紀錄。需驗證原生 Auth 是否能支持且無直接 API 旁路；否則不推出自助復原。不要让老師知道家長密碼。
+- 純手機帳號不能使用 `resetPasswordForEmail`。原生 SMS OTP 驗證會登入既有帳號，不是隔離的「只能改密碼」復原權限；直接做 SMS → updateUser 會放大號碼回收風險。
+- 老師先核對家長身分再批准一次性、有期限的復原；期間停用資料授權，完成後恢復，留下紀錄。需驗證原生 Auth 是否能支持且無直接 API 旁路；否則不推出自助復原。不要讓老師知道家長密碼。
 - 已登入的密碼變更收集目前密碼，呼叫 `updateUser({ password, current_password })`；無目前密碼改走受控復原，不默默關閉保護。
-- 換手機：先以目前密碼確認、老師批准新登記號碼，再 `updateUser({ phone })`、`verifyOtp({ type: "phone_change" })`；驗證前旧號保持有效。驗證成功後受控更新既有孩子連結，不自動接管新號碼原來的家庭。[4](https://supabase.com/docs/guides/auth/phone-login/update-phone-number)
-- 拿不到旧手機／不知道密碼：由老師核對身分，不以新號 SMS 自動重綁。新號已有另一帳號則停止自动合併，老師個別處理。
+- 換手機：先以目前密碼確認、老師批准新登記號碼，再 `updateUser({ phone })`、`verifyOtp({ type: "phone_change" })`；驗證前舊號保持有效。驗證成功後受控更新既有孩子連結，不自動接管新號碼原來的家庭。[4](https://supabase.com/docs/guides/auth/phone-login/update-phone-number)
+- 拿不到舊手機／不知道密碼：由老師核對身分，不以新號 SMS 自動重綁。新號已有另一帳號則停止自動合併，老師個別處理。
 - 換號、解除、復原後撤銷可撤銷的舊 session；已發出的 access token 未必立刻消失，因此 RLS 讀取即時授權狀態仍必要。
 - 手機 OTP 只能證明當下持有手機，無法證明是原家長。首次註冊若登記久未確認，也存在回收風險；建議老師重新確認舊登記或以額外私下邀請／核對降低風險。僅「已登記號碼＋OTP」不能完全消除此風險。官方亦提醒電話回收並建議 MFA；非 SMS 第二因素可作後續選項，不默默增加首次流程。[1](https://supabase.com/docs/guides/auth/passwords)
 
@@ -121,7 +121,7 @@
 
 ### 限額與防濫用
 
-Supabase 官方預設值包括：全專案 SMS 每小時 30 則、同號 OTP 約 60 秒间隔；具體限制與此專案設定不同時，以實際設定為準。本次未確認其 live 值，不把文件預設當作現況。[5](https://supabase.com/docs/guides/auth/rate-limits)
+Supabase 官方預設值包括：全專案 SMS 每小時 30 則、同號 OTP 約 60 秒間隔；具體限制與此專案設定不同時，以實際設定為準。本次未確認其 live 值，不把文件預設當作現況。[5](https://supabase.com/docs/guides/auth/rate-limits)
 
 - CAPTCHA 選 Cloudflare Turnstile；先接好所有受影響的家長與老師流程再啟用。前端倒數不是伺服器限制，token 過期須重取，不能用測試 bypass 上線。[Lovable CAPTCHA 文件](https://docs.lovable.dev/features/captcha)
 - 限制 Auth 發送、驗證與登入請求；過期／錯碼／429 顯示不同可行操作。若代送 Auth，評估 IP 計數與代理設定，避免所有家長被算成同一伺服器 IP。
@@ -134,27 +134,27 @@ Supabase 官方預設值包括：全專案 SMS 每小時 30 則、同號 OTP 約
 
 台灣 Twilio 官方要求短信開頭標示已登記的品牌／組織名稱，需提交品牌登記；發件號碼可能被電信端改寫，台灣不支援雙向 SMS。模板建議「靈魂所在：您的驗證碼是 {{ .Code }}」，正式寄送前先完成品牌登記；不放網址、短網址或 LINE／WhatsApp 連結。簡訊 API 成功不代表家長實際收到，要用台灣手機收訊驗證。[6](https://www.twilio.com/en-us/guidelines/tw/sms)
 
-查到的台灣 Programmable SMS 公開牌價：每個 outbound segment **US$0.0842**，按段而非登入次數計費。100 位新家長每人一次、每則一段約 **US$8.42**；1,000 位約 **US$84.20**。這只是示例，不是实际用户量或報價；重寄、復原、換號、中文分段、租號、可能電信附加費／稅與防詐費用另計。Failed 處理費頁面列 US$0.001／則；SMS Pumping Protection 頁面列 US$0.025，實際計價範圍應確認帳號。Twilio Verify 是另一產品，不以這個價格估算。[7](https://www.twilio.com/en-us/sms/pricing/tw)
+查到的台灣 Programmable SMS 公開牌價：每個 outbound segment **US$0.0842**，按段而非登入次數計費。100 位新家長每人一次、每則一段約 **US$8.42**；1,000 位約 **US$84.20**。這只是示例，不是實際使用者數或報價；重寄、復原、換號、中文分段、租號、可能電信附加費／稅與防詐費用另計。Failed 處理費頁面列 US$0.001／則；SMS Pumping Protection 頁面列 US$0.025，實際計價範圍應確認帳號。Twilio Verify 是另一產品，不以這個價格估算。[7](https://www.twilio.com/en-us/sms/pricing/tw)
 
 日常手機＋密碼登入與 token refresh 不走 SMS，降低的是日常簡訊量，不代表所有 Auth／Cloud 運行成本為零。
 
 ## 五、新增檔案與測試交付
 
-預計新增 `src/lib/parent-auth.functions.ts`（註冊資格與受控啟用／復原／換號協調）、必要的 `*.server.ts` 安全辅助；`src/routes/parent-recovery.tsx`、`src/routes/_authenticated/account.tsx`；自有 session 儲存包裝（僅在實作記住我切換時需要）；與 Auth／綁定相關測試。資料庫變更以正式遷移工具套用，產生型別與 route tree 不手改。上述是規劃的新檔案，不是現有檔案。
+預計新增 `src/lib/parent-auth.functions.ts`（註冊資格與受控啟用／復原／換號協調）、必要的 `*.server.ts` 安全輔助；`src/routes/parent-recovery.tsx`、`src/routes/_authenticated/account.tsx`；自有 session 儲存包裝（僅在實作記住我切換時需要）；與 Auth／綁定相關測試。資料庫變更以正式遷移工具套用，產生型別與 route tree 不手改。上述是規劃的新檔案，不是現有檔案。
 
 測試至少包括：
 
 1. 台灣各手機格式一致；海外、室內電話、格式錯誤拒絕；前後端皆驗證。
 2. 已登記首次註冊 → 未驗證不可讀孩子 → OTP 成功 → 密碼登入；重寄、錯码、過期、重複送出與重複註冊。
 3. 日常登入、頁面重整、token refresh 不產生 SMS；重新開啟瀏覽器、未記住我、儲存受阻、編輯器預覽與登出快取。
-4. 陌生號碼直接呼叫 signup／otp／resend 不能绕过登記限制；無資料洩漏；不允許的發送不增加 Twilio 費用。
+4. 陌生號碼直接呼叫 signup／otp／resend 不能繞過登記限制；無資料洩漏；不允許的發送不增加 Twilio 費用。
 5. 家長不能修改 profiles.phone、帳號狀態、角色或連結；偽造 metadata 無效；老師後加連結不能信任假 profile 手機。
 6. 同家長兩位孩子都可看；兩家庭不能交叉讀學生、堂數、預約、出席、開放時段或呼叫彼此 RPC；匿名皆無資料。
-7. 直接使用 SMS-only session 登入既有密碼帳號、直接重設密碼、繞過老師復原審核等攻擊路径；權限不因只隱藏按鈕而通過。
-8. 換號未驗證、已驗證、號碼已占用、移除連結、並行認領、手機回收模擬；不自动转移另一家庭資料。
+7. 直接使用 SMS-only session 登入既有密碼帳號、直接重設密碼、繞過老師復原審核等攻擊路徑；權限不因只隱藏按鈕而通過。
+8. 換號未驗證、已驗證、號碼已占用、移除連結、並行認領、手機回收模擬；不自動轉移另一家庭資料。
 9. 停用／待復原帳號，包括仍持舊 access token 者，資料與操作立即受新授權規則限制。
 10. CAPTCHA 缺失／過期／失敗、Auth 429、SMS 限額及 Twilio 失敗；老師 email 登入與註冊不被全域 CAPTCHA 破壞。
-11. 真實台灣 SMS 小量收訊驗證，先确认收件測試者、發送次數與費用；不用真實學生資料跑破壞性測試。
+11. 真實台灣 SMS 小量收訊驗證，先確認收件測試者、發送次數與費用；不用真實學生資料跑破壞性測試。
 12. 保留預約名額競爭條件、完成才扣堂、不可覆寫異動紀錄與管理員權限回歸測試。
 
 驗收以「SDK 功能、Auth 直呼防繞過、RLS／RPC 跨家庭隔離、台灣收訊」分開報告。純前端測試或通過型別檢查不能代表上述全部安全。未確認的 Hook／SMS 復原能力與未實測收訊必須明列，不先公開發布。
