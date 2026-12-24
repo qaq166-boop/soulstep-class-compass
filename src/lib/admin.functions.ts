@@ -73,14 +73,7 @@ export const setParentAccess = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => runAdminAction(context.supabase, context.userId, () => context.supabase
     .from("parent_account_access").update({ status: data.suspended ? "suspended" : "active", updated_by: context.userId }).eq("user_id", data.userId)));
 
-export const removeParentLink = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.uuid() }).parse(d))
-  .handler(async ({ data, context }) =>
-    runAdminAction(context.supabase, context.userId, () =>
-      context.supabase.from("parent_student_links").delete().eq("id", data.id),
-    ),
-  );
+
 export const removeParentLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ id: z.uuid() }).parse(d))
