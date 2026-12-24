@@ -9,6 +9,7 @@ type ActionFn<T> = (opts: { data: T }) => Promise<ActionResult>;
 export function useAction<T>(serverFn: ActionFn<T>, successMessage: string, onDone?: () => void) {
   const call = useServerFn(serverFn);
   const queryClient = useQueryClient();
+
   return useMutation({
     mutationFn: async (data: T) => {
       const result = await call({ data });
@@ -20,11 +21,9 @@ export function useAction<T>(serverFn: ActionFn<T>, successMessage: string, onDo
       await queryClient.invalidateQueries();
     },
     onError: (error) => {
-      onError: (error) => {
-  console.error("[useAction error]", error);
-  const message = error instanceof Error ? error.message : String(error);
-  toast.error(message || "未知錯誤");
-},
+      console.error("[useAction error]", error);
+      const message = error instanceof Error ? error.message : String(error);
+      toast.error(message || "未知錯誤");
     },
   });
 }
