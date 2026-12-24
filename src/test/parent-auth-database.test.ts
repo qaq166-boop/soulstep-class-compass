@@ -41,6 +41,20 @@ afterEach(async () => { await db.exec("ROLLBACK"); });
 afterAll(async () => { await db.close(); });
 
 describe("家長啟用：實際遷移的隔離 PostgreSQL 測試", () => {
+  it("一般已登入帳號不能讀取教室設定", async () => {
+    await claims(parentA); await db.exec("SET LOCAL ROLE authenticated");
+    expect((await db.query("SELECT * FROM public.app_settings")).rows).toHaveLength(0);
+  });
+  it("匿名不能讀取教室設定", async () => {
+    await db.exec("SET LOCAL ROLE anon");
+    await expect(db.query("SELECT * FROM public.app_settings")).rejects.toThrow("permission denied for table app_settings");
+  });
+  it("老師仍能讀取與更新教室設定", async () => {
+    await db.exec(`INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash'); INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');`);
+    await claims(teacher); await db.exec("SET LOCAL ROLE authenticated");
+    expect((await db.query("SELECT id FROM public.app_settings")).rows).toEqual([{ id: true }]);
+    expect((await db.query("UPDATE public.app_settings SET no_show_deduction=2 WHERE id RETURNING no_show_deduction")).rows).toEqual([{ no_show_deduction: 2 }]);
+  });
   it("未登記手機直接建立 Auth 帳號也會被拒絕", async () => {
     await expect(db.exec(`INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash')`)).rejects.toThrow("無法啟用帳號");
   });
