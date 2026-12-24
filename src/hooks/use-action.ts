@@ -21,7 +21,7 @@ export function useAction<T>(serverFn: ActionFn<T>, successMessage: string, onDo
     },
     onError: (error) => {
       const message = error instanceof Error ? error.message : "";
-      if (message.startsWith("Unauthorized")) toast.error("登入已逾時，請重新登入");
+if (message.startsWith("Unauthorized")) toast.error(message);
       else toast.error(message && !/^[\x20-\x7e]+$/.test(message) ? message : "操作失敗，請稍後再試");
     },
   });
