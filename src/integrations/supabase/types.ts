@@ -532,7 +532,7 @@ export type Database = {
       bootstrap_first_admin: { Args: { p_user: string }; Returns: boolean }
       cancel_my_booking: { Args: { p_booking: string }; Returns: undefined }
       check_parent_registration: { Args: { p_phone: string }; Returns: boolean }
-            create_parent_invitation: {
+      create_parent_invitation: {
         Args: {
           p_phone: string
           p_code_hash: string
