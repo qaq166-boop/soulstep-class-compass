@@ -20,9 +20,11 @@ export function useAction<T>(serverFn: ActionFn<T>, successMessage: string, onDo
       await queryClient.invalidateQueries();
     },
     onError: (error) => {
-      const message = error instanceof Error ? error.message : "";
-if (message.startsWith("Unauthorized")) toast.error(message);
-      else toast.error(message && !/^[\x20-\x7e]+$/.test(message) ? message : "操作失敗，請稍後再試");
+      onError: (error) => {
+  console.error("[useAction error]", error);
+  const message = error instanceof Error ? error.message : String(error);
+  toast.error(message || "未知錯誤");
+},
     },
   });
 }
