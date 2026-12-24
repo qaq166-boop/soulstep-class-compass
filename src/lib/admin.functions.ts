@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -80,7 +81,14 @@ export const removeParentLink = createServerFn({ method: "POST" })
       context.supabase.from("parent_student_links").delete().eq("id", data.id),
     ),
   );
-
+export const removeParentLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid() }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.from("parent_student_links").delete().eq("id", data.id),
+    ),
+  );
 export const postTransaction = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
