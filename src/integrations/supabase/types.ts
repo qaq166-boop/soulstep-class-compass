@@ -355,7 +355,7 @@ export type Database = {
           },
         ]
       }
-            parent_invitation_codes: {
+      parent_invitation_codes: {
         Row: {
           id: string
           parent_phone: string
@@ -532,7 +532,14 @@ export type Database = {
       bootstrap_first_admin: { Args: { p_user: string }; Returns: boolean }
       cancel_my_booking: { Args: { p_booking: string }; Returns: undefined }
       check_parent_registration: { Args: { p_phone: string }; Returns: boolean }
-      check_parent_registration
+            create_parent_invitation: {
+        Args: {
+          p_phone: string
+          p_code_hash: string
+          p_created_by: string
+        }
+        Returns: string
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
