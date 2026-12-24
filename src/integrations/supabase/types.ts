@@ -355,6 +355,48 @@ export type Database = {
           },
         ]
       }
+            parent_invitation_codes: {
+        Row: {
+          id: string
+          parent_phone: string
+          code_hash: string
+          created_by: string
+          created_at: string
+          expires_at: string
+          claimed_at: string | null
+          claim_expires_at: string | null
+          claim_token_hash: string | null
+          used_at: string | null
+          revoked_at: string | null
+        }
+        Insert: {
+          id?: string
+          parent_phone: string
+          code_hash: string
+          created_by: string
+          created_at?: string
+          expires_at: string
+          claimed_at?: string | null
+          claim_expires_at?: string | null
+          claim_token_hash?: string | null
+          used_at?: string | null
+          revoked_at?: string | null
+        }
+        Update: {
+          id?: string
+          parent_phone?: string
+          code_hash?: string
+          created_by?: string
+          created_at?: string
+          expires_at?: string
+          claimed_at?: string | null
+          claim_expires_at?: string | null
+          claim_token_hash?: string | null
+          used_at?: string | null
+          revoked_at?: string | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
