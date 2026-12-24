@@ -276,7 +276,7 @@ function ParentLinks({ studentId }: { studentId: string }) {
                     variant="outline"
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(invitationCodes[link.id]);
+                        await navigator.clipboard.writeText(invitationCodes[link.id]!);
                         toast.success("已複製邀請碼");
                       } catch {
                         toast.error("複製失敗，請長按邀請碼自行複製");

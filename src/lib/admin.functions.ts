@@ -48,13 +48,31 @@ export const createParentInvitation = createServerFn({ method: "POST" })
       return { ok: false as const, error: "僅限管理員操作" };
     }
 
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Revoke any still-valid earlier code for this phone, so only the newest
+    // code can be used. The plaintext is shown to the teacher only once, so
+    // an old code that was never forwarded must not stay valid next to the
+    // new one.
+    const { error: revokeError } = await supabaseAdmin
+      .from("parent_invitation_codes")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("parent_phone", phone)
+      .is("used_at", null)
+      .is("revoked_at", null)
+      .gt("expires_at", new Date().toISOString());
+
+    if (revokeError) {
+      console.error("[parent-invitation] Revoke previous codes failed:", revokeError.message);
+      return { ok: false as const, error: "邀請碼產生失敗，請稍後再試。" };
+    }
+
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const code = Array.from(randomBytes(10), (byte) =>
       alphabet[byte & 31],
     ).join("");
     const codeHash = createHash("sha256").update(code).digest("hex");
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.rpc("create_parent_invitation", {
       p_phone: phone,
       p_code_hash: codeHash,

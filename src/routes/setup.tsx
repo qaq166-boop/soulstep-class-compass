@@ -7,10 +7,16 @@ export const Route = createFileRoute("/setup")({
   head: () => ({
     meta: [
       { title: "初次設定說明｜靈魂所在家長補課管理" },
-      { name: "description", content: "啟用簡訊驗證、建立第一位管理員與匯入學生資料的設定步驟。" },
+      {
+        name: "description",
+        content: "了解家長邀請碼啟用流程、建立第一位管理員與匯入學生資料的設定步驟。",
+      },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "初次設定說明｜靈魂所在家長補課管理" },
-      { property: "og:description", content: "啟用簡訊驗證、建立第一位管理員的設定步驟。" },
+      {
+        property: "og:description",
+        content: "了解家長邀請碼啟用流程、建立第一位管理員的設定步驟。",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -50,18 +56,26 @@ function SetupPage() {
         </p>
 
         <ol className="mt-8 space-y-4">
-          <Step index={1} title="啟用家長手機簡訊驗證" status={<Pill tone="warning">尚未完成・需由您設定</Pill>}>
+          <Step
+            index={1}
+            title="家長首次啟用：老師產生邀請碼"
+            status={<Pill tone="muted">不需額外設定</Pill>}
+          >
             <p>
-              家長首次以老師預先登記的手機號碼設定密碼並完成一次簡訊驗證，之後使用手機號碼＋密碼登入。寄送簡訊需要一個簡訊服務商的帳號與金鑰，
-              <strong>這部分目前尚未設定，家長暫時無法收到驗證碼。</strong>
+              家長第一次登入不需要簡訊驗證，也不需要申請簡訊服務。老師先在後台登記家長的手機號碼，
+              再為該家長產生一組<strong>一次性邀請碼（48 小時內有效）</strong>
+              ，邀請碼只會在產生時顯示一次，請立即複製並用官方 LINE 傳給家長。
             </p>
             <ol>
-              <li>向簡訊服務商申請帳號並取得金鑰（會依寄送量產生費用）。</li>
-              <li>在 Lovable 編輯器開啟 More → Users → Settings → Sign in methods → Phone。</li>
-              <li>開啟手機登入與手機驗證（不可開啟 Auto-confirm SMS），選擇簡訊服務商並填入金鑰後儲存。</li>
-              <li>完成供應商收訊測試後，在老師後台「規則設定」開放家長首次啟用，再以已登記測試手機驗證完整流程。</li>
+              <li>在後台「學生與堂數」新增學生並綁定家長手機號碼。</li>
+              <li>在學生頁面按「產生邀請碼」，邀請碼只顯示一次，請立即複製。</li>
+              <li>用官方 LINE 把邀請碼傳給家長。</li>
+              <li>
+                家長到登入頁選「首次註冊」，輸入手機號碼、邀請碼並設定密碼（至少 12
+                個字元）即可建立帳號；之後用手機號碼＋密碼登入，不再需要邀請碼。
+              </li>
             </ol>
-            <p>金鑰只填在上述後台設定中，不會也不應該出現在網站程式或畫面上。</p>
+            <p>邀請碼遺失或過期時，老師重新產生一組即可，舊的未使用邀請碼會自動失效。</p>
           </Step>
 
           <Step index={2} title="建立第一位管理員" status={<Pill tone="warning">尚未完成・需由您設定</Pill>}>
@@ -85,7 +99,7 @@ function SetupPage() {
               系統目前<strong>沒有任何學生或堂數資料</strong>，也不會預設任何名單。請在後台「學生與堂數」逐一新增學生、
               綁定家長手機號碼，並以「增加堂數」登記每位學生目前的堂數。
             </p>
-            <p>家長首次完成手機驗證並以密碼登入後，只能看到老師明確登記的孩子；同一帳號可綁多位孩子。</p>
+            <p>家長首次用邀請碼註冊並以密碼登入後，只能看到老師明確登記的孩子；同一帳號可綁多位孩子。</p>
           </Step>
 
           <Step index={4} title="確認扣堂規則並開放補課時段" status={<Pill tone="muted">管理員登入後進行</Pill>}>
@@ -96,10 +110,9 @@ function SetupPage() {
           </Step>
 
           <Step index={5} title="家長帳號復原與手機回收防護" status={<Pill tone="warning">須由老師人工核對</Pill>}>
-            <p>忘記密碼、門號遺失或換號，請透過原本的聯絡方式由管理員人工核對身分；不可只因新持有人收到 SMS 就接管舊帳號。</p>
+            <p>忘記密碼、門號遺失或換號，請透過原本的聯絡方式由管理員人工核對身分；不可只因新持有人拿到手機就接管舊帳號。</p>
             <p>目前不提供自助重設或換號工具。老師可先暫停家長帳號的資料存取，保留原帳號與紀錄，不要刪除後重新註冊。</p>
-            <p>請設定 OTP 發送與驗證限額；若啟用 CAPTCHA，需先讓家長與老師登入流程都支援安全驗證，目前尚未接入 CAPTCHA。</p>
-            <p>若使用 Twilio，先完成台灣品牌登記，簡訊開頭標示「靈魂所在」，不放網址或 LINE／WhatsApp 連結；啟用台灣發送權限、防詐與費用通知。設定本身不代表收訊成功。</p>
+            <p>本系統不使用簡訊驗證碼重設密碼；任何密碼復原都必須由老師人工核對身分後處理，不可只憑收到簡訊就放行。</p>
           </Step>
 
           <Step index={6} title="檢查完成後再發布" status={<Pill tone="muted">最後一步</Pill>}>

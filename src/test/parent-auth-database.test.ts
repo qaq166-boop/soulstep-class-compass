@@ -58,9 +58,16 @@ describe("家長啟用：實際遷移的隔離 PostgreSQL 測試", () => {
   it("未登記手機直接建立 Auth 帳號也會被拒絕", async () => {
     await expect(db.exec(`INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash')`)).rejects.toThrow("無法啟用帳號");
   });
-  it("未開放 SMS 時，即使已登記也不可建立帳號", async () => {
-    await db.exec(`UPDATE public.app_settings SET parent_sms_activation_enabled=false WHERE id; INSERT INTO public.students(id,name) VALUES('${a1}','隔離測試'); INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001');`);
-    await expect(db.exec(`INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash')`)).rejects.toThrow("手機驗證服務尚未設定");
+  it("邀請碼註冊不應被簡訊開關擋住：未開放 SMS 時，已登記手機仍可建立帳號", async () => {
+    await db.exec(
+      `UPDATE public.app_settings SET parent_sms_activation_enabled=false WHERE id; INSERT INTO public.students(id,name) VALUES('${a1}','隔離測試'); INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001');`,
+    );
+    await db.exec(
+      `INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash')`,
+    );
+    expect(
+      (await db.query<{ id: string }>("SELECT id FROM auth.users WHERE phone='886900000001'")).rows,
+    ).toEqual([{ id: parentA }]);
   });
   it("已登記者驗證前不綁孩子，驗證後可綁多位且不覆寫其他帳號", async () => {
     await db.exec(`INSERT INTO public.students(id,name) VALUES('${a1}','隔離 A1'),('${a2}','隔離 A2'); INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001'),('${a2}','886900000001'); INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash');`);
