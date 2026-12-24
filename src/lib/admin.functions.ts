@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -30,6 +30,46 @@ export const saveStudent = createServerFn({ method: "POST" })
         ? supabase.from("students").update(fields).eq("id", id)
         : supabase.from("students").insert({ ...fields, created_by: userId }),
     );
+  });
+
+/** Admin-only: generate a single-use parent invitation code valid for 48 hours. */
+export const createParentInvitation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ phone: z.string().trim().max(30) }).parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const phone = normalizeTaiwanMobile(data.phone);
+    if (!phone) {
+      return { ok: false as const, error: "請輸入正確的台灣手機號碼（09 開頭共 10 碼）" };
+    }
+
+    if (!(await isAdmin(context.supabase, context.userId))) {
+      return { ok: false as const, error: "僅限管理員操作" };
+    }
+
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const code = Array.from(randomBytes(10), (byte) =>
+      alphabet[byte & 31],
+    ).join("");
+    const codeHash = createHash("sha256").update(code).digest("hex");
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.rpc("create_parent_invitation", {
+      p_phone: phone,
+      p_code_hash: codeHash,
+      p_created_by: context.userId,
+    });
+
+    if (error) {
+      console.error("[parent-invitation]", error.message);
+      return {
+        ok: false as const,
+        error: "邀請碼產生失敗，請確認家長手機已登記且尚未綁定帳號",
+      };
+    }
+
+    return { ok: true as const, code };
   });
 
 export const addParentLink = createServerFn({ method: "POST" })
