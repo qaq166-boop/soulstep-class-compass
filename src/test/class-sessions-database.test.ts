@@ -791,3 +791,210 @@ describe("收費方案：月費／季費", () => {
     await db.exec("RESET ROLE");
   });
 });
+
+describe("完整刪除", () => {
+  const one = async <T>(sql: string, params: unknown[] = []) =>
+    (await db.query<T>(sql, params)).rows[0]!;
+  const count = async (sql: string, params: unknown[] = []) =>
+    (await one<{ n: number }>(`SELECT count(*)::int AS n FROM ${sql}`, params)).n;
+  async function todaySession() {
+    return (
+      await one<{ id: string }>(
+        `INSERT INTO public.class_sessions(student_id,class_date,start_time,end_time)
+         VALUES($1,(now() AT TIME ZONE 'Asia/Taipei')::date,'00:00','00:01') RETURNING id`,
+        [a1],
+      )
+    ).id;
+  }
+  /** a1 takes leave from a class and books a makeup for it; returns both ids. The booking is pending. */
+  async function leaveAndBook() {
+    const id = await sessionIn(30);
+    await db.exec(
+      `INSERT INTO public.makeup_slots(id,slot_date,start_time,end_time,capacity) VALUES('${slot}',current_date+3,'14:00','15:00',2);`,
+    );
+    await claims(parentA);
+    await db.query("SELECT public.request_class_leave($1,'家庭因素')", [id]);
+    const booking = (
+      await one<{ id: string }>(
+        "SELECT public.request_makeup_booking_for_session($1,$2,'',$3) AS id",
+        [slot, a1, id],
+      )
+    ).id;
+    await claims(teacher);
+    return { id, booking };
+  }
+  async function complete(booking: string) {
+    await db.query("SELECT public.admin_review_booking($1,'approve','')", [booking]);
+    await db.query("SELECT public.admin_record_attendance($1,'attended','')", [booking]);
+    await db.query("SELECT public.admin_complete_booking($1,'')", [booking]);
+  }
+
+  it("刪除學生：課表、預約、出席、固定時間、綁定都刪掉；堂數紀錄留著但解除連結；帳號不動", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    await saturdaySchedule("2026-01-01");
+    const attended = await todaySession();
+    await db.query("SELECT public.admin_mark_class_attendance($1,'attended','')", [attended]);
+    const { booking } = await leaveAndBook();
+    await complete(booking);
+    // The other family's phone is also linked to a1, so it keeps a student after the delete.
+    await db.exec(`INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000002');
+      INSERT INTO public.parent_invitation_codes(parent_phone,code_hash,created_by) VALUES
+        ('886900000001','${"c".repeat(64)}','${teacher}'),('886900000002','${"d".repeat(64)}','${teacher}');`);
+    const ledger = await count("public.class_balance_transactions WHERE student_id=$1", [a1]);
+    expect(ledger).toBeGreaterThanOrEqual(3);
+    const total = await count("public.class_balance_transactions");
+
+    await claims(parentA);
+    await rejected("SELECT public.admin_delete_student($1,'')", [a1], "僅限管理員操作");
+    await claims(teacher);
+    await db.query("SELECT public.admin_delete_student($1,'退班')", [a1]);
+
+    for (const table of [
+      "students WHERE id=$1",
+      "parent_student_links WHERE student_id=$1",
+      "class_sessions WHERE student_id=$1",
+      "makeup_bookings WHERE student_id=$1",
+      "attendance_records WHERE student_id=$1",
+      "student_class_schedules WHERE student_id=$1",
+      "class_balance_transactions WHERE student_id=$1",
+    ]) {
+      expect(await count(`public.${table}`, [a1]), table).toBe(0);
+    }
+    // Every entry is still there; only the links are gone.
+    expect(await count("public.class_balance_transactions")).toBe(total);
+    expect(
+      await count(
+        "public.class_balance_transactions WHERE student_id IS NULL AND booking_id IS NULL AND session_id IS NULL",
+      ),
+    ).toBe(ledger);
+    expect(
+      await one(
+        `SELECT (SELECT count(*)::int FROM auth.users WHERE id=$1) AS users,
+           (SELECT count(*)::int FROM public.profiles WHERE id=$1) AS profiles,
+           (SELECT status FROM public.parent_account_access WHERE user_id=$1) AS access,
+           (SELECT booked_count FROM public.makeup_slots WHERE id=$2) AS booked,
+           (SELECT count(*)::int FROM public.students WHERE id=$3) AS other_student,
+           (SELECT revoked_at IS NOT NULL FROM public.parent_invitation_codes WHERE code_hash=$4) AS revoked_alone,
+           (SELECT revoked_at IS NOT NULL FROM public.parent_invitation_codes WHERE code_hash=$5) AS revoked_other`,
+        [parentA, slot, b1, "c".repeat(64), "d".repeat(64)],
+      ),
+    ).toEqual({
+      users: 1,
+      profiles: 1,
+      access: "active",
+      booked: 0,
+      other_student: 1,
+      revoked_alone: true,
+      revoked_other: false,
+    });
+    await rejected("SELECT public.admin_delete_student($1,'')", [a1], "找不到這位學生");
+  });
+
+  it("堂數紀錄仍然不能直接修改或刪除，即使只是清掉連結", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    await rejected(
+      "UPDATE public.class_balance_transactions SET student_id=NULL WHERE student_id=$1",
+      [a1],
+      "不可修改或刪除",
+    );
+    await rejected(
+      "DELETE FROM public.class_balance_transactions WHERE student_id=$1",
+      [a1],
+      "不可修改或刪除",
+    );
+  });
+
+  it("刪除已到課的課：還回 1 堂，到課紀錄留著但解除連結；第二次刪除找不到", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    const id = await todaySession();
+    await db.query("SELECT public.admin_mark_class_attendance($1,'attended','')", [id]);
+    expect(await balance()).toBe(3);
+    await claims(parentA);
+    await rejected("SELECT public.admin_delete_class_session($1,'')", [id], "僅限管理員操作");
+    await claims(teacher);
+    await db.query("SELECT public.admin_delete_class_session($1,'排錯日期')", [id]);
+
+    expect(await status(id)).toBeUndefined();
+    expect(await balance()).toBe(4);
+    expect(
+      await one(
+        `SELECT (SELECT used_classes FROM public.students WHERE id=$1) AS used,
+           (SELECT count(*)::int FROM public.class_balance_transactions
+             WHERE student_id=$1 AND type='regular_deduction' AND amount=-1 AND session_id IS NULL) AS kept,
+           (SELECT note FROM public.class_balance_transactions WHERE student_id=$1 AND type='reversal') AS note`,
+        [a1],
+      ),
+    ).toEqual({ used: 0, kept: 1, note: "課堂已刪除：排錯日期" });
+    await rejected("SELECT public.admin_delete_class_session($1,'')", [id], "找不到這堂課");
+    expect(await balance()).toBe(4);
+  });
+
+  it("刪除已補課完成的課：還回 1 堂、出席紀錄刪掉、預約改為已取消但保留", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    const { id, booking } = await leaveAndBook();
+    await complete(booking);
+    expect(await status(id)).toBe("makeup_completed");
+    expect(await balance()).toBe(3);
+
+    await db.query("SELECT public.admin_delete_class_session($1,'')", [id]);
+    expect(await status(id)).toBeUndefined();
+    expect(await balance()).toBe(4);
+    expect(
+      await one(
+        `SELECT b.status, b.makeup_for_session_id AS session, b.admin_note,
+           (SELECT count(*)::int FROM public.attendance_records WHERE booking_id=b.id) AS attendance,
+           (SELECT count(*)::int FROM public.class_balance_transactions WHERE booking_id=b.id AND type='reversal') AS reversals,
+           (SELECT used_classes FROM public.students WHERE id=b.student_id) AS used
+         FROM public.makeup_bookings b WHERE b.id=$1`,
+        [booking],
+      ),
+    ).toEqual({
+      status: "cancelled",
+      session: null,
+      admin_note: "課堂已刪除",
+      attendance: 0,
+      reversals: 1,
+      used: 0,
+    });
+  });
+
+  it("已排課、已取消的課直接刪除，不動堂數", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    const scheduled = await sessionIn(30);
+    const cancelled = await todaySession();
+    await db.query("SELECT public.admin_cancel_class_session($1,'')", [cancelled]);
+    const entries = await count("public.class_balance_transactions");
+    await db.query("SELECT public.admin_delete_class_session($1,'')", [scheduled]);
+    await db.query("SELECT public.admin_delete_class_session($1,'')", [cancelled]);
+    expect(await count("public.class_sessions WHERE student_id=$1", [a1])).toBe(0);
+    expect(await balance()).toBe(4);
+    expect(await count("public.class_balance_transactions")).toBe(entries);
+  });
+
+  it("刪除請假的課時，待審核／已核准的補課預約一併取消並釋出名額", async () => {
+    const { id, booking } = await leaveAndBook();
+    expect(
+      (
+        await one<{ n: number }>("SELECT booked_count AS n FROM public.makeup_slots WHERE id=$1", [
+          slot,
+        ])
+      ).n,
+    ).toBe(1);
+    await db.query("SELECT public.admin_delete_class_session($1,'停課')", [id]);
+    expect(await status(id)).toBeUndefined();
+    expect(
+      await one(
+        `SELECT b.status, b.admin_note, b.reviewed_by, b.makeup_for_session_id AS session,
+           (SELECT booked_count FROM public.makeup_slots WHERE id=b.slot_id) AS booked
+         FROM public.makeup_bookings b WHERE b.id=$1`,
+        [booking],
+      ),
+    ).toEqual({
+      status: "cancelled",
+      admin_note: "課堂已刪除：停課",
+      reviewed_by: teacher,
+      session: null,
+      booked: 0,
+    });
+  });
+});

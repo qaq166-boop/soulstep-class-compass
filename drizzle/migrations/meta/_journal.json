@@ -99,6 +99,13 @@
       "when": 1798184458880,
       "tag": "0013_admin_cancel_completed_booking",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798190660847,
+      "tag": "0014_admin_delete_student_and_class_session",
+      "breakpoints": true
     }
   ]
 }

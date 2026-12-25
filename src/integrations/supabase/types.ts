@@ -118,7 +118,7 @@ export type Database = {
           note: string | null
           reverses_transaction_id: string | null
           session_id: string | null
-          student_id: string
+          student_id: string | null
           type: Database["public"]["Enums"]["balance_txn_type"]
         }
         ComputedFields: never
@@ -132,7 +132,7 @@ export type Database = {
           note?: string | null
           reverses_transaction_id?: string | null
           session_id?: string | null
-          student_id: string
+          student_id?: string | null
           type: Database["public"]["Enums"]["balance_txn_type"]
         }
         Update: {
@@ -145,7 +145,7 @@ export type Database = {
           note?: string | null
           reverses_transaction_id?: string | null
           session_id?: string | null
-          student_id?: string
+          student_id?: string | null
           type?: Database["public"]["Enums"]["balance_txn_type"]
         }
         Relationships: [
@@ -697,6 +697,14 @@ export type Database = {
       }
       admin_complete_booking: {
         Args: { p_booking: string; p_note: string }
+        Returns: undefined
+      }
+      admin_delete_class_session: {
+        Args: { p_note: string; p_session: string }
+        Returns: undefined
+      }
+      admin_delete_student: {
+        Args: { p_note: string; p_student: string }
         Returns: undefined
       }
       admin_exists: { Args: Record<PropertyKey, never>; Returns: boolean }
