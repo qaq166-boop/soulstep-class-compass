@@ -15,17 +15,30 @@ const slot = "30000000-0000-0000-0000-000000000001";
 async function claims(id: string, method = "password") {
   await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: id, amr: [{ method }] })]);
 }
+async function insertParentAccount(id: string, phone: string, codeHash: string, claimHash: string) {
+  await db.query(
+    `INSERT INTO public.parent_invitation_codes(parent_phone,code_hash,created_by,claimed_at,claim_expires_at,claim_token_hash)
+     VALUES($1,$2,$3,now(),now()+interval '15 minutes',$4)`,
+    [phone, codeHash, teacher, claimHash],
+  );
+  await db.query(
+    `INSERT INTO auth.users(id,phone,encrypted_password,raw_app_meta_data)
+     VALUES($1,$2,'test-hash',$3::jsonb)`,
+    [id, phone, JSON.stringify({ parent_invitation_claim: claimHash })],
+  );
+}
 async function fixtureParents() {
   await db.exec(`INSERT INTO public.students(id,name) VALUES('${a1}','隔離測試 A1'),('${a2}','隔離測試 A2'),('${b1}','隔離測試 B1');
-    INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001'),('${a2}','886900000001'),('${b1}','886900000002');
-    INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash-a'),('${parentB}','886900000002','test-hash-b');
-    UPDATE auth.users SET phone_confirmed_at=now() WHERE id IN ('${parentA}','${parentB}');`);
+    INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001'),('${a2}','886900000001'),('${b1}','886900000002');`);
+  await insertParentAccount(parentA, "886900000001", "a".repeat(64), "1".repeat(64));
+  await insertParentAccount(parentB, "886900000002", "b".repeat(64), "2".repeat(64));
+  await db.exec(`UPDATE auth.users SET phone_confirmed_at=now() WHERE id IN ('${parentA}','${parentB}');`);
 }
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
     CREATE SCHEMA auth;
-    CREATE TABLE auth.users(id uuid PRIMARY KEY,phone text UNIQUE,email text,encrypted_password text,phone_confirmed_at timestamptz);
+    CREATE TABLE auth.users(id uuid PRIMARY KEY,phone text UNIQUE,email text,encrypted_password text,phone_confirmed_at timestamptz,raw_app_meta_data jsonb);
     CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT (auth.jwt()->>'sub')::uuid $$;
     GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role;
@@ -58,19 +71,63 @@ describe("家長啟用：實際遷移的隔離 PostgreSQL 測試", () => {
   it("未登記手機直接建立 Auth 帳號也會被拒絕", async () => {
     await expect(db.exec(`INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash')`)).rejects.toThrow("無法啟用帳號");
   });
-  it("邀請碼註冊不應被簡訊開關擋住：未開放 SMS 時，已登記手機仍可建立帳號", async () => {
+  it("邀請碼註冊不應被簡訊開關擋住，但必須完成一次性認領", async () => {
     await db.exec(
-      `UPDATE public.app_settings SET parent_sms_activation_enabled=false WHERE id; INSERT INTO public.students(id,name) VALUES('${a1}','隔離測試'); INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001');`,
+      `UPDATE public.app_settings SET parent_sms_activation_enabled=false WHERE id;
+       INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash');
+       INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');
+       INSERT INTO public.students(id,name) VALUES('${a1}','隔離測試');
+       INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001');`,
     );
-    await db.exec(
-      `INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash')`,
+    const codeHash = "d".repeat(64);
+    const claimHash = "4".repeat(64);
+    await db.query("SELECT public.create_parent_invitation($1,$2,$3)", ["886900000001", codeHash, teacher]);
+    expect(
+      (await db.query<{ claimed: boolean }>("SELECT public.claim_parent_invitation($1,$2,$3) AS claimed", ["886900000001", codeHash, claimHash])).rows[0]?.claimed,
+    ).toBe(true);
+    await db.query(
+      `INSERT INTO auth.users(id,phone,encrypted_password,raw_app_meta_data) VALUES($1,$2,'test-hash',$3::jsonb)`,
+      [parentA, "886900000001", JSON.stringify({ parent_invitation_claim: claimHash })],
     );
     expect(
       (await db.query<{ id: string }>("SELECT id FROM auth.users WHERE phone='886900000001'")).rows,
     ).toEqual([{ id: parentA }]);
+    expect(
+      (await db.query<{ used: boolean }>("SELECT used_at IS NOT NULL AS used FROM public.parent_invitation_codes WHERE code_hash=$1", [codeHash])).rows[0]?.used,
+    ).toBe(true);
+  });
+  it("重新產生會撤銷舊邀請碼，舊碼不能認領", async () => {
+    await db.exec(`INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash');
+      INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');
+      INSERT INTO public.students(id,name) VALUES('${a1}','隔離測試');
+      INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001');`);
+    const oldHash = "e".repeat(64);
+    const newHash = "f".repeat(64);
+    await db.query("SELECT public.create_parent_invitation($1,$2,$3)", ["886900000001", oldHash, teacher]);
+    await db.query("SELECT public.create_parent_invitation($1,$2,$3)", ["886900000001", newHash, teacher]);
+    expect(
+      (await db.query<{ revoked: boolean }>("SELECT revoked_at IS NOT NULL AS revoked FROM public.parent_invitation_codes WHERE code_hash=$1", [oldHash])).rows[0]?.revoked,
+    ).toBe(true);
+    expect(
+      (await db.query<{ claimed: boolean }>("SELECT public.claim_parent_invitation($1,$2,$3) AS claimed", ["886900000001", oldHash, "5".repeat(64)])).rows[0]?.claimed,
+    ).toBe(false);
+    expect(
+      (await db.query<{ claimed: boolean }>("SELECT public.claim_parent_invitation($1,$2,$3) AS claimed", ["886900000001", newHash, "6".repeat(64)])).rows[0]?.claimed,
+    ).toBe(true);
+  });
+  it("非管理員或未登記手機不能產生邀請碼", async () => {
+    await expect(
+      db.query("SELECT public.create_parent_invitation($1,$2,$3)", ["886900000001", "7".repeat(64), teacher]),
+    ).rejects.toThrow("僅限管理員操作");
+    await db.exec(`INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash');
+      INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');`);
+    await expect(
+      db.query("SELECT public.create_parent_invitation($1,$2,$3)", ["886900000001", "8".repeat(64), teacher]),
+    ).rejects.toThrow("請先登記家長手機");
   });
   it("已登記者驗證前不綁孩子，驗證後可綁多位且不覆寫其他帳號", async () => {
-    await db.exec(`INSERT INTO public.students(id,name) VALUES('${a1}','隔離 A1'),('${a2}','隔離 A2'); INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001'),('${a2}','886900000001'); INSERT INTO auth.users(id,phone,encrypted_password) VALUES('${parentA}','886900000001','test-hash');`);
+    await db.exec(`INSERT INTO public.students(id,name) VALUES('${a1}','隔離 A1'),('${a2}','隔離 A2'); INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001'),('${a2}','886900000001');`);
+    await insertParentAccount(parentA, "886900000001", "c".repeat(64), "3".repeat(64));
     expect((await db.query("SELECT parent_user_id FROM public.parent_student_links")).rows).toEqual([{ parent_user_id: null }, { parent_user_id: null }]);
     await db.exec(`UPDATE auth.users SET phone_confirmed_at=now() WHERE id='${parentA}'`);
     expect((await db.query("SELECT parent_user_id FROM public.parent_student_links")).rows).toEqual([{ parent_user_id: parentA }, { parent_user_id: parentA }]);

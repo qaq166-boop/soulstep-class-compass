@@ -92,7 +92,7 @@ export const registerParent = createServerFn({ method: "POST" })
       phone: data.phone,
       password: data.password,
       app_metadata: {
-        parent_invitation_claim: claimToken,
+        parent_invitation_claim: claimTokenHash,
       },
     });
 

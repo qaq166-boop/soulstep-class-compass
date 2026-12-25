@@ -36,6 +36,13 @@
       "when": 1798107873422,
       "tag": "0004_restrict_app_settings_reads_to_admins",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798163436812,
+      "tag": "0005_add_parent_invitation_codes",
+      "breakpoints": true
     }
   ]
 }
