@@ -273,6 +273,35 @@ export const updateSettings = createServerFn({ method: "POST" })
     ),
   );
 
+/**
+ * TEMPORARY diagnostic (remove after the parent-registration failure is
+ * found): checks whether the service-role key works for the GoTrue Admin API
+ * and whether an Auth user already exists for the test parent phone.
+ * Admin-only. Returns no emails, ids or other personal data — only booleans
+ * and a count.
+ */
+export const diagnoseAuthAdmin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    if (!(await isAdmin(context.supabase, context.userId))) {
+      return { ok: false as const, error: "僅限管理員操作" };
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 100 });
+    if (error) {
+      return { ok: true as const, adminApiOk: false as const, error: error.message, phoneUserExists: false as const, userCount: 0 };
+    }
+    const users = data?.users ?? [];
+    return {
+      ok: true as const,
+      adminApiOk: true as const,
+      error: null as string | null,
+      phoneUserExists: users.some((u) => u.phone === "+886936861220"),
+      userCount: users.length,
+    };
+  });
+
 export const getSetupStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
