@@ -355,48 +355,6 @@ export type Database = {
           },
         ]
       }
-      parent_invitation_codes: {
-        Row: {
-          id: string
-          parent_phone: string
-          code_hash: string
-          created_by: string
-          created_at: string
-          expires_at: string
-          claimed_at: string | null
-          claim_expires_at: string | null
-          claim_token_hash: string | null
-          used_at: string | null
-          revoked_at: string | null
-        }
-        Insert: {
-          id?: string
-          parent_phone: string
-          code_hash: string
-          created_by: string
-          created_at?: string
-          expires_at: string
-          claimed_at?: string | null
-          claim_expires_at?: string | null
-          claim_token_hash?: string | null
-          used_at?: string | null
-          revoked_at?: string | null
-        }
-        Update: {
-          id?: string
-          parent_phone?: string
-          code_hash?: string
-          created_by?: string
-          created_at?: string
-          expires_at?: string
-          claimed_at?: string | null
-          claim_expires_at?: string | null
-          claim_token_hash?: string | null
-          used_at?: string | null
-          revoked_at?: string | null
-        }
-        Relationships: []
-      }
       profiles: {
         Row: {
           created_at: string
@@ -532,22 +490,6 @@ export type Database = {
       bootstrap_first_admin: { Args: { p_user: string }; Returns: boolean }
       cancel_my_booking: { Args: { p_booking: string }; Returns: undefined }
       check_parent_registration: { Args: { p_phone: string }; Returns: boolean }
-      claim_parent_invitation: {
-        Args: {
-          p_phone: string
-          p_code_hash: string
-          p_claim_token_hash: string
-        }
-        Returns: boolean
-      }
-      create_parent_invitation: {
-        Args: {
-          p_phone: string
-          p_code_hash: string
-          p_created_by: string
-        }
-        Returns: string
-      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
