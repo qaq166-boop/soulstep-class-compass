@@ -115,6 +115,27 @@ export const createParentInvitation = createServerFn({ method: "POST" })
     return { ok: true as const, code };
   });
 
+/**
+ * Admin-only: resets a parent's password after the teacher verifies their identity in person.
+ * The new password is generated in the UI and shown to the teacher once; it is never stored
+ * here. Length is checked by the database function so its message is returned verbatim.
+ */
+export const resetParentPassword = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ phone: z.string().trim().max(30), password: z.string() }).parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ActionResult> => {
+    const phone = normalizeTaiwanMobile(data.phone);
+    if (!phone) return { ok: false, error: "請輸入正確的台灣手機號碼" };
+    return runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.rpc("admin_reset_parent_password", {
+        p_phone: phone,
+        p_password: data.password,
+      }),
+    );
+  });
+
 export const addParentLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>

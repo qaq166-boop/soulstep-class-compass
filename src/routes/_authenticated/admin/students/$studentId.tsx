@@ -49,6 +49,7 @@ import {
   createParentInvitation,
   deleteStudent,
   getStudentDeleteSummary,
+  resetParentPassword,
 } from "@/lib/admin.functions";
 import {
   displayPhone,
@@ -57,6 +58,7 @@ import {
   signed,
   TXN_TYPE_LABEL,
 } from "@/lib/format";
+import { generateTemporaryPassword } from "@/lib/temp-password";
 import { linksQuery, parentAccessQuery, studentQuery, transactionsQuery } from "@/lib/queries";
 import {
   formatPeriodRange,
@@ -278,6 +280,143 @@ function DeleteStudentDialog({
   );
 }
 
+/**
+ * Teacher-only password reset for one parent account. The teacher verifies the parent's
+ * identity in person first, then generates a temporary password here, confirms the reset,
+ * and forwards the password to the parent over the official LINE account. The old password
+ * stops working immediately and the account is signed out everywhere. There is no
+ * self-service password change for parents, so a later change needs another teacher reset.
+ */
+function ResetPasswordDialog({ phone, onClose }: { phone: string | null; onClose: () => void }) {
+  const [inputPhone, setInputPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string>();
+  const reset = useAction(resetParentPassword, "已重設密碼，請把臨時密碼傳給家長", () =>
+    setDone(true),
+  );
+
+  useEffect(() => {
+    if (phone !== null) {
+      setInputPhone(displayPhone(phone));
+      setPassword("");
+      setDone(false);
+      setError(undefined);
+    }
+  }, [phone]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(password);
+      toast.success("已複製臨時密碼");
+    } catch {
+      toast.error("複製失敗，請長按臨時密碼自行複製");
+    }
+  };
+
+  return (
+    <Dialog open={phone !== null} onOpenChange={(next) => !next && !reset.isPending && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>重設家長／學員密碼</DialogTitle>
+          <DialogDescription>
+            請先人工核對家長身分（對照原聯絡人與孩子綁定）。重設後舊密碼立即失效，該帳號所有裝置都會登出。
+          </DialogDescription>
+        </DialogHeader>
+        {done ? (
+          <div className="my-4 space-y-3">
+            <p className="text-sm font-medium">密碼已重設</p>
+            <p className="rounded-lg border border-border bg-muted p-3 text-center font-mono text-xl font-bold tracking-widest">
+              {password}
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={copy}>
+              複製臨時密碼
+            </Button>
+            <p className="text-sm text-muted-foreground">
+              請立即複製並用官方 LINE
+              傳給家長，家長用這組臨時密碼登入即可；日後如需更換，請老師再重設一次。
+            </p>
+          </div>
+        ) : (
+          <div className="my-4 space-y-4">
+            <div>
+              <Label htmlFor="reset-phone">聯絡手機號碼</Label>
+              <Input
+                id="reset-phone"
+                className="mt-1.5"
+                type="tel"
+                inputMode="tel"
+                placeholder="0912 345 678"
+                value={inputPhone}
+                maxLength={20}
+                onChange={(e) => setInputPhone(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>臨時密碼</Label>
+              {password ? (
+                <p className="mt-1.5 rounded-lg border border-border bg-muted p-3 text-center font-mono text-xl font-bold tracking-widest">
+                  {password}
+                </p>
+              ) : (
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  尚未產生，請按下方按鈕產生一組。
+                </p>
+              )}
+              <div className="mt-2 flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setPassword(generateTemporaryPassword())}
+                >
+                  產生臨時密碼
+                </Button>
+                {password ? (
+                  <Button type="button" size="sm" variant="outline" onClick={copy}>
+                    複製
+                  </Button>
+                ) : null}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                16 碼英數混合，只在這裡顯示一次；關閉後不會再次顯示。
+              </p>
+            </div>
+            <FieldError message={error} />
+          </div>
+        )}
+        <DialogFooter className="gap-2">
+          {done ? (
+            <Button type="button" onClick={onClose}>
+              完成
+            </Button>
+          ) : (
+            <>
+              <Button type="button" variant="outline" onClick={onClose} disabled={reset.isPending}>
+                返回
+              </Button>
+              <Button
+                type="button"
+                disabled={!password || reset.isPending}
+                onClick={() => {
+                  if (!normalizeTaiwanMobile(inputPhone)) {
+                    setError("請輸入正確的台灣手機號碼");
+                    return;
+                  }
+                  setError(undefined);
+                  reset.mutate({ phone: inputPhone, password });
+                }}
+              >
+                {reset.isPending ? "重設中…" : "已核對身分，重設密碼"}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function ParentLinks({ studentId }: { studentId: string }) {
   const links = useQuery(linksQuery(studentId));
   const access = useQuery(
@@ -291,6 +430,7 @@ function ParentLinks({ studentId }: { studentId: string }) {
   const [error, setError] = useState<string>();
   const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
   const [invitationCodes, setInvitationCodes] = useState<Record<string, string>>({});
+  const [resetPhone, setResetPhone] = useState<string | null>(null);
 
   const createInvitationCall = useServerFn(createParentInvitation);
 
@@ -388,31 +528,43 @@ function ParentLinks({ studentId }: { studentId: string }) {
                   </Button>
 
                   {link.parent_user_id && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={access.isPending || access.isError}
-                      onClick={() => {
-                        const suspended =
-                          access.data?.find((row) => row.user_id === link.parent_user_id)
-                            ?.status === "suspended";
-                        setDialog({
-                          title: suspended ? "恢復帳號存取？" : "暫停帳號存取？",
-                          description: suspended
-                            ? "請先人工核對原聯絡人身分；此操作不會更改手機、密碼或孩子綁定。"
-                            : "此聯絡人將無法存取所有已綁定孩子。原帳號與紀錄保留，適用於門號遺失或復原調查。",
-                          confirmLabel: suspended ? "已核對身分，恢復存取" : "暫停存取",
-                          hideNote: true,
-                          onConfirm: () =>
-                            suspend.mutate({ userId: link.parent_user_id!, suspended: !suspended }),
-                        });
-                      }}
-                    >
-                      {access.data?.find((row) => row.user_id === link.parent_user_id)?.status ===
-                      "suspended"
-                        ? "恢復存取"
-                        : "暫停帳號"}
-                    </Button>
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setResetPhone(link.parent_phone)}
+                      >
+                        重設密碼
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={access.isPending || access.isError}
+                        onClick={() => {
+                          const suspended =
+                            access.data?.find((row) => row.user_id === link.parent_user_id)
+                              ?.status === "suspended";
+                          setDialog({
+                            title: suspended ? "恢復帳號存取？" : "暫停帳號存取？",
+                            description: suspended
+                              ? "請先人工核對原聯絡人身分；此操作不會更改手機、密碼或孩子綁定。"
+                              : "此聯絡人將無法存取所有已綁定孩子。原帳號與紀錄保留，適用於門號遺失或復原調查。",
+                            confirmLabel: suspended ? "已核對身分，恢復存取" : "暫停存取",
+                            hideNote: true,
+                            onConfirm: () =>
+                              suspend.mutate({
+                                userId: link.parent_user_id!,
+                                suspended: !suspended,
+                              }),
+                          });
+                        }}
+                      >
+                        {access.data?.find((row) => row.user_id === link.parent_user_id)?.status ===
+                        "suspended"
+                          ? "恢復存取"
+                          : "暫停帳號"}
+                      </Button>
+                    </>
                   )}
 
                   <Button
@@ -551,6 +703,7 @@ function ParentLinks({ studentId }: { studentId: string }) {
         pending={remove.isPending || suspend.isPending}
         onClose={() => setDialog(null)}
       />
+      <ResetPasswordDialog phone={resetPhone} onClose={() => setResetPhone(null)} />
     </section>
   );
 }

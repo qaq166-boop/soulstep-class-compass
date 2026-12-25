@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { generateTemporaryPassword } from "@/lib/temp-password";
 
 // All fixtures live only in embedded in-memory PostgreSQL. Never connects to Lovable Cloud.
 // Covers the paths the new delete UI triggers that the older suites do not:
@@ -101,6 +102,24 @@ afterEach(async () => {
 });
 afterAll(async () => {
   await db.close();
+});
+
+describe("臨時密碼產生器", () => {
+  it("預設 16 碼、只含英數且不含易混淆字元，符合資料庫 12 到 72 碼的規則", () => {
+    for (let i = 0; i < 100; i++) {
+      const password = generateTemporaryPassword();
+      expect(password).toHaveLength(16);
+      expect(password).toMatch(/^[A-Za-z0-9]+$/);
+      expect(password).not.toMatch(/[0O1lI]/);
+    }
+  });
+
+  it("指定長度有效，每次產生的密碼都不相同", () => {
+    expect(generateTemporaryPassword(12)).toHaveLength(12);
+    expect(generateTemporaryPassword(72)).toHaveLength(72);
+    const seen = new Set(Array.from({ length: 100 }, () => generateTemporaryPassword()));
+    expect(seen.size).toBe(100);
+  });
 });
 
 describe("刪除課堂：已核准的補課預約", () => {
