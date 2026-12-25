@@ -16,7 +16,12 @@ import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
-import { completeBooking, recordAttendance, reviewBooking } from "@/lib/admin.functions";
+import {
+  cancelCompletedBooking,
+  completeBooking,
+  recordAttendance,
+  reviewBooking,
+} from "@/lib/admin.functions";
 import { BOOKING_STATUS_LABEL, formatSlot, formatSlotDate } from "@/lib/format";
 import { bookingsQuery, settingsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -51,7 +56,9 @@ function BookingsPage() {
   const review = useAction(reviewBooking, "已更新預約狀態", done);
   const attendance = useAction(recordAttendance, "已登記出席狀況", done);
   const complete = useAction(completeBooking, "已登記補課完成並扣除堂數", done);
-  const pending = review.isPending || attendance.isPending || complete.isPending;
+  const cancelCompleted = useAction(cancelCompletedBooking, "已取消完成並還回堂數", done);
+  const pending =
+    review.isPending || attendance.isPending || complete.isPending || cancelCompleted.isPending;
 
   const completionCost = settings.data?.makeup_completion_deduction ?? 1;
   const noShowCost = settings.data?.no_show_deduction ?? 0;
@@ -102,7 +109,7 @@ function BookingsPage() {
             </TableHeader>
             <TableBody>
               {bookings.data.map((booking) => {
-                const who = `${booking.student?.name ?? "學生"}　${booking.slot ? formatSlot(booking.slot) : ""}`;
+                const who = `${booking.student?.name ?? "學生"} ${booking.slot ? formatSlot(booking.slot) : ""}`;
                 return (
                   <TableRow key={booking.id}>
                     <TableCell className="whitespace-nowrap">
@@ -236,6 +243,27 @@ function BookingsPage() {
                               未到
                             </Button>
                           </>
+                        ) : null}
+                        {booking.status === "completed" ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setDialog({
+                                title: "取消完成？",
+                                description: `${who}。學生其實沒來嗎？確認後會把扣掉的 ${completionCost} 堂還回去，請假的課可以重新預約補課。`,
+                                confirmLabel: "取消完成",
+                                noteLabel: "取消原因",
+                                destructive: true,
+                                onConfirm: (note) => {
+                                  setNext("cancelled");
+                                  cancelCompleted.mutate({ id: booking.id, note });
+                                },
+                              })
+                            }
+                          >
+                            取消完成
+                          </Button>
                         ) : null}
                         {booking.status === "pending" || booking.status === "approved" ? (
                           <Button

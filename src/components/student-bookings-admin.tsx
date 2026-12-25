@@ -1,13 +1,20 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { TableCard } from "@/components/admin-shell";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { BookingStatusBadge } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
-import { completeBooking, reviewBooking } from "@/lib/admin.functions";
+import { cancelCompletedBooking, completeBooking, reviewBooking } from "@/lib/admin.functions";
 import { formatDateTime, formatSlot, formatSlotDate } from "@/lib/format";
 import { bookingsQuery, settingsQuery } from "@/lib/queries";
 
@@ -19,6 +26,7 @@ export function StudentBookings({ studentId }: { studentId: string }) {
   const close = () => setDialog(null);
   const review = useAction(reviewBooking, "已更新預約狀態", close);
   const complete = useAction(completeBooking, "已登記補課完成並扣除堂數", close);
+  const cancelCompleted = useAction(cancelCompletedBooking, "已取消完成並還回堂數", close);
   const completionCost = settings.data?.makeup_completion_deduction ?? 1;
 
   const slotKey = (booking: { slot: { slot_date: string; start_time: string } | null }) =>
@@ -33,7 +41,10 @@ export function StudentBookings({ studentId }: { studentId: string }) {
       ) : bookings.isError ? (
         <ErrorState onRetry={() => void bookings.refetch()} />
       ) : rows.length === 0 ? (
-        <EmptyState title="這位學生還沒有補課預約" hint="家長／學員送出補課申請後，會顯示在這裡。" />
+        <EmptyState
+          title="這位學生還沒有補課預約"
+          hint="家長／學員送出補課申請後，會顯示在這裡。"
+        />
       ) : (
         <TableCard>
           <Table>
@@ -48,15 +59,23 @@ export function StudentBookings({ studentId }: { studentId: string }) {
             <TableBody>
               {rows.map((booking) => {
                 const when = booking.slot ? formatSlot(booking.slot) : "時段資料已不存在";
-                const deduction = booking.transactions.find((txn) => txn.type === "makeup_completed");
+                const deduction = booking.transactions.find(
+                  (txn) => txn.type === "makeup_completed",
+                );
                 return (
                   <TableRow key={booking.id}>
                     <TableCell className="whitespace-nowrap">
                       <p className="font-medium">{when}</p>
-                      <p className="text-xs text-muted-foreground">{booking.slot?.location ?? "未填地點"}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {booking.slot?.location ?? "未填地點"}
+                      </p>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      {booking.makeup_for ? formatSlotDate(booking.makeup_for.class_date) : <span className="text-muted-foreground">未指定</span>}
+                      {booking.makeup_for ? (
+                        formatSlotDate(booking.makeup_for.class_date)
+                      ) : (
+                        <span className="text-muted-foreground">未指定</span>
+                      )}
                     </TableCell>
                     <TableCell className="min-w-40">
                       <BookingStatusBadge status={booking.status} />
@@ -69,7 +88,11 @@ export function StudentBookings({ studentId }: { studentId: string }) {
                             : "沒有扣堂"}
                         </p>
                       ) : null}
-                      {booking.admin_note ? <p className="mt-1 text-xs text-muted-foreground">老師：{booking.admin_note}</p> : null}
+                      {booking.admin_note ? (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          老師：{booking.admin_note}
+                        </p>
+                      ) : null}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap justify-end gap-1.5">
@@ -83,7 +106,8 @@ export function StudentBookings({ studentId }: { studentId: string }) {
                                   description: `${when}。核准不會扣堂，補課完成時才會扣除。`,
                                   confirmLabel: "核准",
                                   noteLabel: "給家長／學員的回覆",
-                                  onConfirm: (note) => review.mutate({ id: booking.id, action: "approve", note }),
+                                  onConfirm: (note) =>
+                                    review.mutate({ id: booking.id, action: "approve", note }),
                                 })
                               }
                             >
@@ -99,7 +123,8 @@ export function StudentBookings({ studentId }: { studentId: string }) {
                                   confirmLabel: "拒絕申請",
                                   noteLabel: "給家長／學員的回覆",
                                   destructive: true,
-                                  onConfirm: (note) => review.mutate({ id: booking.id, action: "reject", note }),
+                                  onConfirm: (note) =>
+                                    review.mutate({ id: booking.id, action: "reject", note }),
                                 })
                               }
                             >
@@ -122,6 +147,25 @@ export function StudentBookings({ studentId }: { studentId: string }) {
                             完成補課
                           </Button>
                         ) : null}
+                        {booking.status === "completed" ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setDialog({
+                                title: "取消完成？",
+                                description: `${when}。學生其實沒來嗎？確認後會把扣掉的 ${completionCost} 堂還回去，請假的課可以重新預約補課。`,
+                                confirmLabel: "取消完成",
+                                noteLabel: "取消原因",
+                                destructive: true,
+                                onConfirm: (note) =>
+                                  cancelCompleted.mutate({ id: booking.id, note }),
+                              })
+                            }
+                          >
+                            取消完成
+                          </Button>
+                        ) : null}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -131,7 +175,11 @@ export function StudentBookings({ studentId }: { studentId: string }) {
           </Table>
         </TableCard>
       )}
-      <NoteDialog config={dialog} pending={review.isPending || complete.isPending} onClose={close} />
+      <NoteDialog
+        config={dialog}
+        pending={review.isPending || complete.isPending || cancelCompleted.isPending}
+        onClose={close}
+      />
     </section>
   );
 }

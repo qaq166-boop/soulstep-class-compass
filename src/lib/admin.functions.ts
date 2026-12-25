@@ -269,6 +269,18 @@ export const completeBooking = createServerFn({ method: "POST" })
     ),
   );
 
+export const cancelCompletedBooking = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid(), note }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.rpc("admin_cancel_completed_booking", {
+        p_booking: data.id,
+        p_note: data.note,
+      }),
+    ),
+  );
+
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const saveSchedule = createServerFn({ method: "POST" })
