@@ -241,6 +241,13 @@ describe("刪除補課時段", () => {
     // The delete marker is not writable by any app account, only by the function.
     await expect(db.query("UPDATE public.makeup_slots SET deleted_at=now() WHERE id=$1", [slot])).rejects.toThrow("permission denied");
     await db.exec("ROLLBACK TO SAVEPOINT as_parent");
+    await claims(teacher);
+    await db.exec("SAVEPOINT as_teacher; SET LOCAL ROLE authenticated");
+    await expect(db.query("UPDATE public.makeup_slots SET deleted_at=now() WHERE id=$1", [slot])).rejects.toThrow("permission denied");
+    await db.exec("ROLLBACK TO SAVEPOINT as_teacher; SAVEPOINT as_teacher; SET LOCAL ROLE authenticated");
+    // The teacher still edits the ordinary fields directly.
+    expect((await db.query("UPDATE public.makeup_slots SET capacity=6, note='改名額' WHERE id=$1", [slot])).affectedRows).toBe(1);
+    await db.exec("ROLLBACK TO SAVEPOINT as_teacher");
     expect(await one("SELECT status::text, deleted_at, booked_count FROM public.makeup_slots WHERE id=$1", [slot])).toEqual({
       status: "open",
       deleted_at: null,
