@@ -256,6 +256,23 @@ export const sessionsRangeQuery = (studentId: string, start: string, end: string
     },
   });
 
+/** All of one student's class sessions, newest first, for the parent class record. Read-only: never generates sessions. */
+export const sessionsAllQuery = (studentId: string) =>
+  queryOptions({
+    queryKey: ["sessions", studentId, "all"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("class_sessions")
+        .select(SESSION_SELECT)
+        .eq("student_id", studentId)
+        .order("class_date", { ascending: false })
+        .order("start_time", { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      return data;
+    },
+  });
+
 /** Classes on leave, the ones a makeup booking can be made for. */
 export const leaveSessionsQuery = (studentId: string) =>
   queryOptions({
