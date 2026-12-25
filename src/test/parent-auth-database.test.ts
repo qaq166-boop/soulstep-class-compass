@@ -37,8 +37,9 @@ async function fixtureParents() {
 beforeAll(async () => {
   db = new PGlite();
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-    CREATE SCHEMA auth;
-    CREATE TABLE auth.users(id uuid PRIMARY KEY,phone text UNIQUE,email text,encrypted_password text,phone_confirmed_at timestamptz,raw_app_meta_data jsonb);
+    CREATE SCHEMA auth; CREATE SCHEMA extensions;
+    CREATE FUNCTION extensions.digest(text,text) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT NULL::bytea $$;
+    CREATE TABLE auth.users(id uuid PRIMARY KEY,phone text UNIQUE,email text,encrypted_password text,phone_confirmed_at timestamptz,raw_app_meta_data jsonb,raw_user_meta_data jsonb);
     CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT (auth.jwt()->>'sub')::uuid $$;
     GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role;
@@ -96,6 +97,23 @@ describe("家長啟用：實際遷移的隔離 PostgreSQL 測試", () => {
       (await db.query<{ used: boolean }>("SELECT used_at IS NOT NULL AS used FROM public.parent_invitation_codes WHERE code_hash=$1", [codeHash])).rows[0]?.used,
     ).toBe(true);
   });
+  it("邀請碼認領可從 user_metadata 讀取", async () => {
+    await db.exec(`INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash');
+      INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');
+      INSERT INTO public.students(id,name) VALUES('${a1}','隔離測試');
+      INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001');`);
+    const codeHash = "a".repeat(64);
+    const claimHash = "b".repeat(64);
+    await db.query("SELECT public.create_parent_invitation($1,$2,$3)", ["886900000001", codeHash, teacher]);
+    await db.query("SELECT public.claim_parent_invitation($1,$2,$3)", ["886900000001", codeHash, claimHash]);
+    await db.query(
+      `INSERT INTO auth.users(id,phone,encrypted_password,raw_user_meta_data) VALUES($1,$2,'test-hash',$3::jsonb)`,
+      [parentA, "886900000001", JSON.stringify({ parent_invitation_claim: claimHash })],
+    );
+    await db.query("UPDATE auth.users SET phone_confirmed_at=now() WHERE id=$1", [parentA]);
+    const { rows } = await db.query<{ parent_user_id: string | null }>("SELECT parent_user_id FROM public.parent_student_links WHERE parent_phone=$1", ["886900000001"]);
+    expect(rows[0]?.parent_user_id).toBe(parentA);
+  });
   it("重新產生會撤銷舊邀請碼，舊碼不能認領", async () => {
     await db.exec(`INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash');
       INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');
@@ -116,9 +134,11 @@ describe("家長啟用：實際遷移的隔離 PostgreSQL 測試", () => {
     ).toBe(true);
   });
   it("非管理員或未登記手機不能產生邀請碼", async () => {
+    await db.exec("SAVEPOINT non_admin_invitation");
     await expect(
       db.query("SELECT public.create_parent_invitation($1,$2,$3)", ["886900000001", "7".repeat(64), teacher]),
     ).rejects.toThrow("僅限管理員操作");
+    await db.exec("ROLLBACK TO SAVEPOINT non_admin_invitation");
     await db.exec(`INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash');
       INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');`);
     await expect(

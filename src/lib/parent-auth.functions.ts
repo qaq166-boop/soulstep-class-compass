@@ -94,16 +94,14 @@ export const registerParent = createServerFn({ method: "POST" })
       app_metadata: {
         parent_invitation_claim: claimTokenHash,
       },
+      user_metadata: {
+        parent_invitation_claim: claimTokenHash,
+      },
     });
 
     if (createError || !created?.user) {
       console.error("[parent-registration] Account creation failed:", createError?.message);
-      // TEMPORARY diagnostic (revert after diagnosis): surface the real
-      // GoTrue error so the exact failure reason is visible on screen.
-      return {
-        ok: false as const,
-        error: `帳號建立失敗（診斷）：${createError?.message ?? "未知錯誤"}`,
-      };
+      return { ok: false as const, error: "帳號建立失敗，請稍後再試" };
     }
 
     // Step 2: mark the phone verified now that the invitation has proven the

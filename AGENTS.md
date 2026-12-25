@@ -34,3 +34,4 @@ use the editor.
 - Require a verified, active stable parent identity and password-authenticated session for child-data RLS and parent RPCs; SMS-only sessions must never authorize existing child records.
 - Keep phone/password recovery fail-closed until an administrator has an implemented, audited identity-verification procedure; do not add an SMS-only reset bypass.
 - Test migrations with in-memory PGlite fixtures only; never create real students or modify managed Auth users to exercise tests.
+- Invitation claims: `registerParent` writes the claim hash to both `app_metadata` and `user_metadata`; the database trigger accepts either source. Keep this contract covered by the PGlite tests, and never weaken one-time/expiry checks to make registration pass.
