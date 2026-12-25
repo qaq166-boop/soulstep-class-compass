@@ -302,6 +302,44 @@ export const diagnoseAuthAdmin = createServerFn({ method: "POST" })
     };
   });
 
+/**
+ * TEMPORARY diagnostic (remove together with diagnoseAuthAdmin): proves
+ * whether the GoTrue Admin API can create a user at all with the current
+ * service key, and whether app_metadata round-trips through createUser.
+ * Creates one throwaway email user (no phone, so the parent trigger returns
+ * early), reads it back, then deletes it in the same call. Nothing persists.
+ */
+export const diagnoseAuthCreate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({}).parse(d))
+  .handler(async ({ context }) => {
+    if (!(await isAdmin(context.supabase, context.userId))) {
+      return { ok: false as const, error: "僅限管理員操作" };
+    }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const stamp = Date.now().toString(36);
+    const email = `diag-${stamp}@example.invalid`;
+    const probePassword = `${randomBytes(12).toString("base64url")}7Xq!`;
+    const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password: probePassword,
+      email_confirm: true,
+      app_metadata: { diag_probe: "parent_invitation_claim" },
+    });
+    if (createError || !created?.user) {
+      return { ok: true as const, emailCreateOk: false as const, error: createError?.message ?? null };
+    }
+    const { data: fetched } = await supabaseAdmin.auth.admin.getUserById(created.user.id);
+    const stored = (fetched?.user as unknown as { app_metadata?: Record<string, unknown> } | null)?.app_metadata?.["diag_probe"] ?? null;
+    const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(created.user.id);
+    return {
+      ok: true as const,
+      emailCreateOk: true as const,
+      appMetadataRoundTrip: stored,
+      deleteError: deleteError?.message ?? null,
+    };
+  });
+
 export const getSetupStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {

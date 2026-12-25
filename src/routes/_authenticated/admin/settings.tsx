@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/admin-shell";
 import { ErrorState, FieldError, LoadingRows } from "@/components/states";
 import { useAction } from "@/hooks/use-action";
-import { diagnoseAuthAdmin, updateSettings } from "@/lib/admin.functions";
+import { diagnoseAuthAdmin, diagnoseAuthCreate, updateSettings } from "@/lib/admin.functions";
 import { settingsQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
@@ -32,6 +32,9 @@ function SettingsPage() {
   const [diagResult, setDiagResult] = useState<string>();
   const [diagPending, setDiagPending] = useState(false);
   const runDiag = useServerFn(diagnoseAuthAdmin);
+  const [diagCreateResult, setDiagCreateResult] = useState<string>();
+  const [diagCreatePending, setDiagCreatePending] = useState(false);
+  const runDiagCreate = useServerFn(diagnoseAuthCreate);
 
   useEffect(() => {
     if (!settings.data) return;
@@ -113,6 +116,25 @@ function SettingsPage() {
               {diagPending ? "檢查中…" : "檢查 Auth 管理連線"}
             </Button>
             {diagResult ? <pre className="overflow-auto rounded-lg bg-muted p-3 text-xs">{diagResult}</pre> : null}
+            <p className="text-xs leading-relaxed text-muted-foreground">第二項：建立一個用完即刪的測試 Email 帳號，確認管理金鑰能不能建立帳號、以及 app_metadata 會不會被存下來。測完會立刻刪除，不留資料。</p>
+            <Button
+              type="button"
+              disabled={diagCreatePending}
+              onClick={async () => {
+                setDiagCreatePending(true);
+                try {
+                  const r = await runDiagCreate({ data: {} });
+                  setDiagCreateResult(JSON.stringify(r, null, 2));
+                } catch (e) {
+                  setDiagCreateResult(e instanceof Error ? e.message : String(e));
+                } finally {
+                  setDiagCreatePending(false);
+                }
+              }}
+            >
+              {diagCreatePending ? "檢查中…" : "檢查 Auth 建立帳號"}
+            </Button>
+            {diagCreateResult ? <pre className="overflow-auto rounded-lg bg-muted p-3 text-xs">{diagCreateResult}</pre> : null}
           </section>
           <FieldError message={error} />
           <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
