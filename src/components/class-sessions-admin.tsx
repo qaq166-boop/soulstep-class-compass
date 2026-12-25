@@ -30,6 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TableCard } from "@/components/admin-shell";
+import { DateTextInput } from "@/components/date-field";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/states";
 import { Pill } from "@/components/status-badge";
@@ -57,7 +58,7 @@ import {
   type BillingPlan,
   type SessionStatus,
 } from "@/lib/class-calendar";
-import { formatSlotDate, hm, todayInTaipei } from "@/lib/format";
+import { formatSlotDate, hm, isValidDateString, todayInTaipei } from "@/lib/format";
 import { schedulesQuery, sessionsQuery } from "@/lib/queries";
 
 export type AdminSession = {
@@ -155,6 +156,8 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
           if (!startTime || !endTime) return setError("請填寫開始與結束時間");
           if (endTime <= startTime) return setError("結束時間必須晚於開始時間");
           if (!effectiveFrom) return setError("請填寫生效日");
+          if (!isValidDateString(effectiveFrom))
+            return setError("生效日格式請用 YYYY-MM-DD（例如 2027-01-15）");
           setError(undefined);
           add.mutate({
             studentId,
@@ -213,10 +216,9 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
         </div>
         <div className="min-w-0">
           <Label htmlFor="schedule-from">生效日</Label>
-          <Input
+          <DateTextInput
             id="schedule-from"
             className="mt-1.5 block w-full min-w-0 max-w-full appearance-none"
-            type="date"
             value={effectiveFrom}
             onChange={(e) => setEffectiveFrom(e.target.value)}
           />

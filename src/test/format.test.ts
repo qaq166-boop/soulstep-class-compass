@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { displayPhone, normalizeTaiwanMobile, slotDisplayStatus } from "@/lib/format";
+import {
+  displayPhone,
+  isValidDateString,
+  normalizeTaiwanMobile,
+  slotDisplayStatus,
+} from "@/lib/format";
 
 describe("normalizeTaiwanMobile", () => {
   it("accepts the common ways a Taiwan mobile number is written", () => {
@@ -37,5 +42,27 @@ describe("slotDisplayStatus", () => {
     expect(slotDisplayStatus({ status: "cancelled", booked_count: 1, capacity: 1 })).toBe(
       "cancelled",
     );
+  });
+});
+
+describe("isValidDateString", () => {
+  it("accepts real dates written as YYYY-MM-DD", () => {
+    expect(isValidDateString("2027-01-15")).toBe(true);
+    expect(isValidDateString("2024-02-29")).toBe(true);
+    expect(isValidDateString("2026-12-31")).toBe(true);
+  });
+
+  it("rejects impossible days and wrong shapes", () => {
+    expect(isValidDateString("2027-02-30")).toBe(false);
+    expect(isValidDateString("2027-02-29")).toBe(false);
+    expect(isValidDateString("2027-13-01")).toBe(false);
+    expect(isValidDateString("2027-00-10")).toBe(false);
+    expect(isValidDateString("2027-01-00")).toBe(false);
+    expect(isValidDateString("2027-01-32")).toBe(false);
+    expect(isValidDateString("2027/01/15")).toBe(false);
+    expect(isValidDateString("2027-1-5")).toBe(false);
+    expect(isValidDateString("0007-12-25")).toBe(true);
+    expect(isValidDateString("")).toBe(false);
+    expect(isValidDateString("2027-01")).toBe(false);
   });
 });
