@@ -483,6 +483,64 @@ export const deleteClassSession = createServerFn({ method: "POST" })
     ),
   );
 
+/**
+ * Admin-only: deletes one fixed class time (see migration 0020). Future classes that are still
+ * scheduled, after today, and have no booking or balance record go with it; classes that already
+ * have history only lose their link to the fixed time. Returns how many classes were removed.
+ */
+export const deleteClassSchedule = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid() }).parse(d))
+  .handler(
+    async ({
+      data,
+      context,
+    }): Promise<{ ok: true; removed: number } | { ok: false; error: string }> => {
+      let removed = 0;
+      const result = await runAdminAction(context.supabase, context.userId, async () => {
+        const response = await context.supabase.rpc("admin_delete_class_schedule", {
+          p_schedule: data.id,
+        });
+        const count = z
+          .object({ removed: z.number().int().nonnegative() })
+          .safeParse(response.data);
+        if (count.success) removed = count.data.removed;
+        return response;
+      });
+      return result.ok ? { ok: true, removed } : result;
+    },
+  );
+
+/**
+ * Admin-only: soft-deletes one makeup slot (see migration 0020). The row stays so completed
+ * bookings keep their date and time, and the weekly generator does not recreate that day.
+ * Pending and approved bookings on the slot are cancelled together with the given reason;
+ * completed bookings and their deductions are untouched. Returns how many bookings were cancelled.
+ */
+export const deleteMakeupSlot = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid(), note }).parse(d))
+  .handler(
+    async ({
+      data,
+      context,
+    }): Promise<{ ok: true; cancelled: number } | { ok: false; error: string }> => {
+      let cancelled = 0;
+      const result = await runAdminAction(context.supabase, context.userId, async () => {
+        const response = await context.supabase.rpc("admin_delete_makeup_slot", {
+          p_slot: data.id,
+          p_note: data.note,
+        });
+        const count = z
+          .object({ cancelled: z.number().int().nonnegative() })
+          .safeParse(response.data);
+        if (count.success) cancelled = count.data.cancelled;
+        return response;
+      });
+      return result.ok ? { ok: true, cancelled } : result;
+    },
+  );
+
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const saveSchedule = createServerFn({ method: "POST" })

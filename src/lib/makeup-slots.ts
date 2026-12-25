@@ -24,6 +24,21 @@ export function slotVisibleForStudent(
   return slotClassName === studentClassName;
 }
 
+/** A makeup slot that was soft-deleted (deleted_at set by admin_delete_makeup_slot). */
+export function isDeletedSlot(slot: { deleted_at: string | null | undefined }): boolean {
+  return slot.deleted_at != null;
+}
+
+/**
+ * Drops soft-deleted slots from a list. The slot queries filter them out too; this is
+ * defense in depth so a deleted slot never renders even from a stale cache.
+ */
+export function excludeDeletedSlots<T extends { deleted_at: string | null | undefined }>(
+  slots: T[],
+): T[] {
+  return slots.filter((slot) => !isDeletedSlot(slot));
+}
+
 /** "每週五 17:00–18:00" for a template. */
 export function templateLabel(template: {
   weekday: number;

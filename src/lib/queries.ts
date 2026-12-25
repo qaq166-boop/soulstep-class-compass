@@ -94,9 +94,10 @@ export const openSlotsQuery = () =>
       const { data, error } = await supabase
         .from("makeup_slots")
         .select(
-          "id, slot_date, start_time, end_time, capacity, booked_count, location, note, status, class_name",
+          "id, slot_date, start_time, end_time, capacity, booked_count, location, note, status, class_name, deleted_at",
         )
         .eq("status", "open")
+        .is("deleted_at", null)
         .gte("slot_date", todayInTaipei())
         .order("slot_date")
         .order("start_time")
@@ -113,8 +114,9 @@ export const allSlotsQuery = () =>
       const { data, error } = await supabase
         .from("makeup_slots")
         .select(
-          "id, slot_date, start_time, end_time, capacity, booked_count, location, note, status, class_name, template_id",
+          "id, slot_date, start_time, end_time, capacity, booked_count, location, note, status, class_name, template_id, deleted_at",
         )
+        .is("deleted_at", null)
         .order("slot_date", { ascending: false })
         .order("start_time")
         .limit(300);
@@ -188,6 +190,7 @@ export const dashboardQuery = () =>
           .select("id, slot_date, start_time, end_time, capacity, booked_count, location, status")
           .gte("slot_date", today)
           .neq("status", "cancelled")
+          .is("deleted_at", null)
           .order("slot_date")
           .order("start_time")
           .limit(6),

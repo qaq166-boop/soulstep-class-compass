@@ -37,6 +37,7 @@ import { Pill } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
 import {
   cancelClassSession,
+  deleteClassSchedule,
   deleteClassSession,
   generateSessions,
   markClassAttendance,
@@ -85,18 +86,38 @@ const STATUS_TONE: Record<SessionStatus, "success" | "warning" | "muted" | "bran
 
 export function ScheduleSettings({ studentId, plan }: { studentId: string; plan: BillingPlan }) {
   const schedules = useQuery(schedulesQuery(studentId));
+  const queryClient = useQueryClient();
   const [weekday, setWeekday] = useState("6");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [location, setLocation] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState(todayInTaipei);
   const [error, setError] = useState<string>();
+  const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
   const add = useAction(saveSchedule, "已新增固定上課時間", () => {
     setStartTime("");
     setEndTime("");
     setLocation("");
   });
   const toggle = useAction(setScheduleActive, "已更新固定上課時間");
+  const deleteScheduleCall = useServerFn(deleteClassSchedule);
+  const deleteSchedule = useMutation({
+    mutationFn: async (id: string) => {
+      const result = await deleteScheduleCall({ data: { id } });
+      if (!result.ok) throw new Error(result.error);
+      return result;
+    },
+    onSuccess: async ({ removed }) => {
+      toast.success(
+        removed > 0
+          ? `已刪除固定上課時間，一併移除 ${removed} 堂未上課的課`
+          : "已刪除固定上課時間，沒有需要一併移除的課",
+      );
+      setDialog(null);
+      await queryClient.invalidateQueries();
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "刪除固定上課時間失敗"),
+  });
 
   return (
     <section className="space-y-3">
@@ -135,14 +156,34 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
                   起生效
                 </p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={toggle.isPending}
-                onClick={() => toggle.mutate({ id: schedule.id, isActive: !schedule.is_active })}
-              >
-                {schedule.is_active ? "停用" : "重新啟用"}
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={toggle.isPending}
+                  onClick={() => toggle.mutate({ id: schedule.id, isActive: !schedule.is_active })}
+                >
+                  {schedule.is_active ? "停用" : "重新啟用"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive"
+                  disabled={deleteSchedule.isPending}
+                  onClick={() =>
+                    setDialog({
+                      title: "刪除這筆固定上課時間？",
+                      description: `每週${WEEKDAY_NAMES[schedule.weekday] ?? "?"} ${hm(schedule.start_time)}–${hm(schedule.end_time)}（${formatSlotDate(schedule.effective_from)} 起生效）。刪除後，這筆固定時間會消失；明天以後還沒上、沒有預約或紀錄的課會一併刪除；今天、已上課、有請假、有補課或有紀錄的課會保留，堂數不動。`,
+                      confirmLabel: "刪除固定時間",
+                      destructive: true,
+                      hideNote: true,
+                      onConfirm: () => deleteSchedule.mutate(schedule.id),
+                    })
+                  }
+                >
+                  刪除
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
@@ -230,6 +271,12 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
           </Button>
         </div>
       </form>
+
+      <NoteDialog
+        config={dialog}
+        pending={deleteSchedule.isPending}
+        onClose={() => setDialog(null)}
+      />
     </section>
   );
 }

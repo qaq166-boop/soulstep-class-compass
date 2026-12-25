@@ -17,7 +17,7 @@ import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
 import { formatSlot, formatSlotDate, hm } from "@/lib/format";
-import { slotVisibleForStudent } from "@/lib/makeup-slots";
+import { excludeDeletedSlots, slotVisibleForStudent } from "@/lib/makeup-slots";
 import { requestBooking } from "@/lib/parent.functions";
 import { bookingsQuery, leaveSessionsQuery, openSlotsQuery, studentsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -67,7 +67,8 @@ function BookPage() {
   const makeupFor = openLeaves.find((leave) => leave.id === (pickedLeave ?? search.session));
   // Only slots for the selected student's class are shown; a slot with no class set is open to everyone.
   // A student with no class set only ever sees slots with no class set.
-  const visibleSlots = (slots.data ?? []).filter((slot) =>
+  // Soft-deleted slots are filtered out by the query too; this keeps them out even from a stale cache.
+  const visibleSlots = excludeDeletedSlots(slots.data ?? []).filter((slot) =>
     slotVisibleForStudent(slot.class_name, selected?.class_name),
   );
 

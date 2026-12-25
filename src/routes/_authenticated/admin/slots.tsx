@@ -34,10 +34,12 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader, TableCard } from "@/components/admin-shell";
 import { DateTextInput } from "@/components/date-field";
+import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/states";
 import { SlotStatusBadge } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
 import {
+  deleteMakeupSlot,
   generateMakeupSlots,
   saveSlot,
   saveSlotTemplate,
@@ -54,6 +56,7 @@ import {
   CLASS_NAMES,
   WEEKDAY_OPTIONS,
   defaultGenerateRange,
+  excludeDeletedSlots,
   templateLabel,
 } from "@/lib/makeup-slots";
 import { allSlotsQuery, slotTemplatesQuery } from "@/lib/queries";
@@ -75,6 +78,7 @@ type Slot = {
   status: SlotStatus;
   class_name: string | null;
   template_id: string | null;
+  deleted_at: string | null;
 };
 type Errors = { date?: string; time?: string; capacity?: string };
 type TemplateErrors = { time?: string; capacity?: string; className?: string };
@@ -433,6 +437,28 @@ function SlotsPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : "產生補課時段失敗"),
   });
   const toggleTemplate = useAction(setSlotTemplateActive, "已更新範本狀態", undefined);
+  const [deleteDialog, setDeleteDialog] = useState<NoteDialogConfig | null>(null);
+  const deleteSlotCall = useServerFn(deleteMakeupSlot);
+  const deleteSlot = useMutation({
+    mutationFn: async ({ id, note }: { id: string; note: string }) => {
+      const result = await deleteSlotCall({ data: { id, note } });
+      if (!result.ok) throw new Error(result.error);
+      return result;
+    },
+    onSuccess: async ({ cancelled }) => {
+      toast.success(
+        cancelled > 0
+          ? `已刪除補課時段，已取消 ${cancelled} 筆預約`
+          : "已刪除補課時段，沒有需要取消的預約",
+      );
+      setDeleteDialog(null);
+      await queryClient.invalidateQueries();
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "刪除補課時段失敗"),
+  });
+  // Soft-deleted slots are filtered out by the query too; this keeps them out of the list
+  // even if a stale cache still holds one.
+  const visibleSlots = excludeDeletedSlots(slots.data ?? []);
 
   return (
     <>
@@ -556,7 +582,7 @@ function SlotsPage() {
         <LoadingRows rows={5} />
       ) : slots.isError ? (
         <ErrorState onRetry={() => void slots.refetch()} />
-      ) : slots.data.length === 0 ? (
+      ) : visibleSlots.length === 0 ? (
         <EmptyState
           title="尚未建立補課時段"
           hint="建立時段後，家長／學員就能在「預約補課」看到並送出申請。"
@@ -579,7 +605,7 @@ function SlotsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {slots.data.map((slot) => (
+              {visibleSlots.map((slot) => (
                 <TableRow key={slot.id}>
                   <TableCell className="font-medium whitespace-nowrap">
                     {formatSlotDate(slot.slot_date)}
@@ -604,9 +630,30 @@ function SlotsPage() {
                     {slot.note ?? "—"}
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button variant="outline" size="sm" onClick={() => setDialog({ slot })}>
-                      編輯
-                    </Button>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button variant="outline" size="sm" onClick={() => setDialog({ slot })}>
+                        編輯
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-destructive"
+                        disabled={deleteSlot.isPending}
+                        onClick={() =>
+                          setDeleteDialog({
+                            title: "刪除這個補課時段？",
+                            description: `${formatSlotDate(slot.slot_date)} ${hm(slot.start_time)}–${hm(slot.end_time)}${slot.class_name ? `（${slot.class_name}）` : ""}。待審核與已核准的預約會一併取消，已完成的預約與扣堂完全不動；如果是每週重複範本產生的時段，只刪除這一個時段，範本還在。`,
+                            confirmLabel: "刪除時段",
+                            noteLabel: "刪除原因",
+                            noteRequired: true,
+                            destructive: true,
+                            onConfirm: (note) => deleteSlot.mutate({ id: slot.id, note }),
+                          })
+                        }
+                      >
+                        刪除
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -620,6 +667,11 @@ function SlotsPage() {
         onClose={() => setDialog(null)}
       />
       <TemplateDialog open={templateDialog} onClose={() => setTemplateDialog(false)} />
+      <NoteDialog
+        config={deleteDialog}
+        pending={deleteSlot.isPending}
+        onClose={() => setDeleteDialog(null)}
+      />
     </>
   );
 }
