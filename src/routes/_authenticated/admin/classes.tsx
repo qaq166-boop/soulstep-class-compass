@@ -74,7 +74,7 @@ function ClassesPage() {
       ) : sessions.data.length === 0 ? (
         <EmptyState
           title={`${formatSlotDate(date)} 沒有排定的課`}
-          hint="請先到學生頁設定固定上課時間並產生課表。"
+          hint="如果這天應該有課，請到學生頁確認固定上課時間，並按「產生本期課表」建立課表；如果這天本來就沒有課，就不用處理。"
         />
       ) : (
         <SessionTable sessions={sessions.data} />

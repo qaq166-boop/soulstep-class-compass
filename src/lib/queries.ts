@@ -251,7 +251,7 @@ export const settingsQuery = () =>
       const { data, error } = await supabase
         .from("app_settings")
         .select(
-          "makeup_completion_deduction, no_show_deduction, cancellation_deduction, parent_sms_activation_enabled, updated_at",
+          "makeup_completion_deduction, no_show_deduction, cancellation_deduction, updated_at",
         )
         .maybeSingle();
       if (error) throw error;

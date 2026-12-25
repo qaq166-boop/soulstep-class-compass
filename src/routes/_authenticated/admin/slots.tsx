@@ -254,6 +254,7 @@ function SlotDialog({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [capacity, setCapacity] = useState("");
+  const [className, setClassName] = useState("");
   const [location, setLocation] = useState("");
   const [note, setNote] = useState("");
   const [status, setStatus] = useState<SlotStatus>("open");
@@ -266,6 +267,7 @@ function SlotDialog({
     setStart(slot ? hm(slot.start_time) : "");
     setEnd(slot ? hm(slot.end_time) : "");
     setCapacity(slot ? String(slot.capacity) : "");
+    setClassName(slot?.class_name ?? "");
     setLocation(slot?.location ?? "");
     setNote(slot?.note ?? "");
     setStatus(slot?.status ?? "open");
@@ -299,6 +301,7 @@ function SlotDialog({
               startTime: start,
               endTime: end,
               capacity: seats,
+              className: className === "" ? null : (className as (typeof CLASS_NAMES)[number]),
               location: location.trim(),
               note: note.trim(),
               status,
@@ -359,6 +362,28 @@ function SlotDialog({
                 onChange={(e) => setCapacity(e.target.value)}
               />
               <FieldError message={errors.capacity} />
+            </div>
+            <div>
+              <Label htmlFor="slot-class">班級</Label>
+              <Select
+                value={className === "" ? "any" : className}
+                onValueChange={(v) => setClassName(v === "any" ? "" : v)}
+              >
+                <SelectTrigger id="slot-class" className="mt-1.5">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">不限班級</SelectItem>
+                  {CLASS_NAMES.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="mt-1 text-xs text-muted-foreground">
+                選了班級就只有那個班的學生看得到；不限班級則所有學生都看得到。
+              </p>
             </div>
             <div>
               <Label htmlFor="slot-location">地點（選填）</Label>

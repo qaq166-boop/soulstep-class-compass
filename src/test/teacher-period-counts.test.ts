@@ -105,6 +105,8 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       total: 4,
       used: 4,
       remaining: 0,
+      // 6 堂排定：4 堂已用＋請假 1 堂＋未到 1 堂（停課那堂不算）。
+      scheduled: 6,
     });
     expect(parentCounts).toEqual(teacherCounts);
 
@@ -166,6 +168,7 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       total: 12,
       used: 2,
       remaining: 10,
+      scheduled: 12,
     });
     expect(parentCounts).toEqual(teacherCounts);
   });
@@ -186,6 +189,7 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       total: 12,
       used: 0,
       remaining: 12,
+      scheduled: 0,
     });
     expect(capCountsByBalance(thisQuarterCounts, 0)).toEqual({
       ...thisQuarterCounts,
@@ -209,6 +213,7 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       total: 4,
       used: 4,
       remaining: 0,
+      scheduled: 4,
     });
     expect(capCountsByBalance(decCounts, 3)).toEqual({ ...decCounts, remaining: 0 });
 
@@ -226,6 +231,7 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       total: 4,
       used: 1,
       remaining: 3,
+      scheduled: 1,
     });
     expect(capCountsByBalance(janCounts, 3)).toEqual({ ...janCounts, remaining: 3 });
 
@@ -245,6 +251,7 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       total: 12,
       used: 2,
       remaining: 10,
+      scheduled: 2,
     });
     expect(capCountsByBalance(nextQuarterCounts, 0)).toEqual({
       ...nextQuarterCounts,
@@ -293,6 +300,7 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       total: 4,
       used: 2,
       remaining: 2,
+      scheduled: 2,
     });
     expect(quarterlyCounts).toEqual({
       start: "2026-12-29",
@@ -300,6 +308,7 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       total: 12,
       used: 2,
       remaining: 10,
+      scheduled: 2,
     });
   });
 });

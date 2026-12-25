@@ -67,6 +67,7 @@ describe("家長頁期別：看哪個月就顯示那個月的所屬週期", () =
       total: 4,
       used: 4,
       remaining: 0,
+      scheduled: 4,
     });
   });
 
@@ -94,6 +95,7 @@ describe("家長頁期別：看哪個月就顯示那個月的所屬週期", () =
       total: 4,
       used: 2,
       remaining: 2,
+      scheduled: 4,
     });
   });
 
@@ -124,6 +126,7 @@ describe("家長頁期別：看哪個月就顯示那個月的所屬週期", () =
       total: 12,
       used: 2,
       remaining: 10,
+      scheduled: 12,
     });
   });
 

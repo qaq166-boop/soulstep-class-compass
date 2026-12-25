@@ -16,6 +16,7 @@ import { BookingStatusBadge } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
 import { cancelCompletedBooking, completeBooking, reviewBooking } from "@/lib/admin.functions";
 import { formatDateTime, formatSlot, formatSlotDate } from "@/lib/format";
+import { latestMakeupDeduction, refundedClasses } from "@/lib/makeup-slots";
 import { bookingsQuery, settingsQuery } from "@/lib/queries";
 
 /** One student's makeup bookings, newest slot first, with the same review and completion actions as the bookings page. */
@@ -59,9 +60,12 @@ export function StudentBookings({ studentId }: { studentId: string }) {
             <TableBody>
               {rows.map((booking) => {
                 const when = booking.slot ? formatSlot(booking.slot) : "時段資料已不存在";
-                const deduction = booking.transactions.find(
-                  (txn) => txn.type === "makeup_completed",
-                );
+                // The latest makeup_completed record is what completing actually deducted;
+                // a booking completed twice has two (the first was reversed).
+                const deduction = latestMakeupDeduction(booking.transactions);
+                // What cancelling the completion actually refunds: the live deduction, not
+                // the current rule, which the teacher may have changed since completion.
+                const refunded = refundedClasses(booking.transactions, completionCost);
                 return (
                   <TableRow key={booking.id}>
                     <TableCell className="whitespace-nowrap">
@@ -154,7 +158,11 @@ export function StudentBookings({ studentId }: { studentId: string }) {
                             onClick={() =>
                               setDialog({
                                 title: "取消完成？",
-                                description: `${when}。學生其實沒來嗎？確認後會把扣掉的 ${completionCost} 堂還回去，請假的課可以重新預約補課。`,
+                                description: `${when}。學生其實沒來嗎？${
+                                  refunded > 0
+                                    ? `確認後會把扣掉的 ${refunded} 堂還回去，請假的課可以重新預約補課。`
+                                    : "完成時沒有扣堂，所以不用還回堂數；請假的課可以重新預約補課。"
+                                }`,
                                 confirmLabel: "取消完成",
                                 noteLabel: "取消原因",
                                 destructive: true,

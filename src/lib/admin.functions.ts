@@ -3,8 +3,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { ActionResult } from "./action-result";
+import { findDuplicateSchedule } from "./class-calendar";
 import { isAdmin, runAdminAction, safeEqual } from "./db.server";
 import { normalizeTaiwanMobile } from "./format";
+import { findDuplicateSlotTemplate } from "./makeup-slots";
 import { grantInitialPeriodClasses } from "./period-grant";
 
 const note = z.string().trim().max(300);
@@ -247,6 +249,8 @@ export const saveSlot = createServerFn({ method: "POST" })
         location: z.string().trim().max(100),
         note: z.string().trim().max(500),
         status: z.enum(["open", "closed", "cancelled"]),
+        /** Which class this slot is for; null means open to every class. */
+        className: z.enum(["入門班", "初階班", "進階班"]).nullable().optional(),
       })
       .parse(d),
   )
@@ -261,6 +265,7 @@ export const saveSlot = createServerFn({ method: "POST" })
       location: data.location || null,
       note: data.note || null,
       status: data.status,
+      class_name: data.className ?? null,
     };
     const id = data.id;
     const result = await runAdminAction(supabase, userId, () =>
@@ -294,8 +299,27 @@ export const saveSlotTemplate = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<ActionResult> => {
     const { supabase, userId } = context;
     if (data.endTime <= data.startTime) return { ok: false, error: "結束時間必須晚於開始時間" };
-    return runAdminAction(supabase, userId, () =>
-      supabase.from("makeup_slot_templates").insert({
+    return runAdminAction(supabase, userId, async () => {
+      // Two identical templates would generate two slots at the same time every week:
+      // the generator only dedupes per template, not per time.
+      const existing = await supabase
+        .from("makeup_slot_templates")
+        .select("weekday, start_time, end_time, class_name, location");
+      if (existing.error) return { error: existing.error };
+      if (
+        findDuplicateSlotTemplate(existing.data, {
+          weekday: data.weekday,
+          start_time: data.startTime,
+          end_time: data.endTime,
+          class_name: data.className,
+          location: data.location || null,
+        })
+      ) {
+        return {
+          error: { code: "P0001", message: "已經有相同的每週重複範本了，不需要再新增" },
+        };
+      }
+      return supabase.from("makeup_slot_templates").insert({
         weekday: data.weekday,
         start_time: data.startTime,
         end_time: data.endTime,
@@ -303,8 +327,8 @@ export const saveSlotTemplate = createServerFn({ method: "POST" })
         class_name: data.className,
         location: data.location || null,
         created_by: userId,
-      }),
-    );
+      });
+    });
   });
 
 /** Switches a makeup slot template on or off. A deactivated template generates no new slots. */
@@ -417,6 +441,7 @@ export const getStudentDeleteSummary = createServerFn({ method: "POST" })
           counts: {
             sessions: number;
             bookings: number;
+            practiceBookings: number;
             transactions: number;
             schedules: number;
             links: number;
@@ -431,11 +456,19 @@ export const getStudentDeleteSummary = createServerFn({ method: "POST" })
       const tables = [
         "class_sessions",
         "makeup_bookings",
+        "practice_bookings",
         "class_balance_transactions",
         "student_class_schedules",
         "parent_student_links",
       ] as const;
-      const keys = ["sessions", "bookings", "transactions", "schedules", "links"] as const;
+      const keys = [
+        "sessions",
+        "bookings",
+        "practiceBookings",
+        "transactions",
+        "schedules",
+        "links",
+      ] as const;
       const results = await Promise.all(
         tables.map((table) =>
           supabase
@@ -444,7 +477,14 @@ export const getStudentDeleteSummary = createServerFn({ method: "POST" })
             .eq("student_id", data.studentId),
         ),
       );
-      const counts = { sessions: 0, bookings: 0, transactions: 0, schedules: 0, links: 0 };
+      const counts = {
+        sessions: 0,
+        bookings: 0,
+        practiceBookings: 0,
+        transactions: 0,
+        schedules: 0,
+        links: 0,
+      };
       for (let i = 0; i < results.length; i++) {
         const result = results[i]!;
         if (result.error) {
@@ -559,8 +599,31 @@ export const saveSchedule = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }): Promise<ActionResult> => {
     if (data.endTime <= data.startTime) return { ok: false, error: "結束時間必須晚於開始時間" };
-    return runAdminAction(context.supabase, context.userId, () =>
-      context.supabase.from("student_class_schedules").insert({
+    return runAdminAction(context.supabase, context.userId, async () => {
+      // A pure insert used to accept the exact same fixed time twice (that is how one
+      // student ended up with five identical rows). A changed time is added as a new row
+      // with a later effective date, so an exact match is always a mistake.
+      const existing = await context.supabase
+        .from("student_class_schedules")
+        .select("weekday, start_time, end_time, effective_from")
+        .eq("student_id", data.studentId);
+      if (existing.error) return { error: existing.error };
+      if (
+        findDuplicateSchedule(existing.data, {
+          weekday: data.weekday,
+          start_time: data.startTime,
+          end_time: data.endTime,
+          effective_from: data.effectiveFrom,
+        })
+      ) {
+        return {
+          error: {
+            code: "P0001",
+            message: "這個固定上課時間已經設定過了，請先停用或刪除舊的再新增",
+          },
+        };
+      }
+      return context.supabase.from("student_class_schedules").insert({
         student_id: data.studentId,
         weekday: data.weekday,
         start_time: data.startTime,
@@ -568,8 +631,8 @@ export const saveSchedule = createServerFn({ method: "POST" })
         location: data.location || null,
         effective_from: data.effectiveFrom,
         created_by: context.userId,
-      }),
-    );
+      });
+    });
   });
 
 export const setScheduleActive = createServerFn({ method: "POST" })
@@ -678,7 +741,6 @@ export const updateSettings = createServerFn({ method: "POST" })
         makeupCompletion: rule,
         noShow: rule,
         cancellation: rule,
-        smsActivationEnabled: z.boolean(),
       })
       .parse(d),
   )
@@ -690,7 +752,6 @@ export const updateSettings = createServerFn({ method: "POST" })
           makeup_completion_deduction: data.makeupCompletion,
           no_show_deduction: data.noShow,
           cancellation_deduction: data.cancellation,
-          parent_sms_activation_enabled: data.smsActivationEnabled,
           updated_by: context.userId,
         })
         .eq("id", true),

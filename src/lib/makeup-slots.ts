@@ -29,6 +29,62 @@ export function isDeletedSlot(slot: { deleted_at: string | null | undefined }): 
   return slot.deleted_at != null;
 }
 
+export type SlotTemplateLike = {
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  class_name: string | null;
+  location: string | null;
+};
+
+/**
+ * The weekly template the teacher is about to add, if an identical one already exists.
+ * Two identical templates would generate two slots at the same time every week (the generator
+ * only dedupes per template), so the teacher edits the existing template's capacity instead.
+ */
+export function findDuplicateSlotTemplate<T extends SlotTemplateLike>(
+  existing: T[],
+  candidate: SlotTemplateLike,
+): T | undefined {
+  return existing.find(
+    (template) =>
+      template.weekday === candidate.weekday &&
+      template.start_time === candidate.start_time &&
+      template.end_time === candidate.end_time &&
+      template.class_name === candidate.class_name &&
+      template.location === candidate.location,
+  );
+}
+
+export type BalanceTxnLike = {
+  type: string;
+  amount: number;
+  balance_after: number;
+  created_at: string;
+};
+
+/**
+ * The latest makeup_completed record for a booking: what completing it actually deducted.
+ * A booking completed twice has two records (the first was reversed when the completion was
+ * cancelled), so the latest — not the first — is the live one. Returns undefined when the
+ * booking was completed without deducting (or the records are missing).
+ */
+export function latestMakeupDeduction(transactions: BalanceTxnLike[]): BalanceTxnLike | undefined {
+  return [...transactions]
+    .filter((txn) => txn.type === "makeup_completed")
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+}
+
+/**
+ * The classes cancelling a completion actually refunds: the live deduction, or the current
+ * rule when no deduction record exists. Never the current rule when a record exists — the
+ * teacher may have changed the rule after the makeup was completed.
+ */
+export function refundedClasses(transactions: BalanceTxnLike[], fallback: number): number {
+  const deduction = latestMakeupDeduction(transactions);
+  return deduction ? Math.abs(deduction.amount) : fallback;
+}
+
 /**
  * Drops soft-deleted slots from a list. The slot queries filter them out too; this is
  * defense in depth so a deleted slot never renders even from a stale cache.

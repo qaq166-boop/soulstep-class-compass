@@ -16,6 +16,8 @@ import { ParentShell } from "@/components/parent-shell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
+import { usePeriodCounts } from "@/hooks/use-period-counts";
+import { currentMonthInTaipei, periodBoundsForMonth } from "@/lib/class-calendar";
 import { formatSlot, formatSlotDate, hm } from "@/lib/format";
 import { excludeDeletedSlots, slotVisibleForStudent } from "@/lib/makeup-slots";
 import { requestBooking } from "@/lib/parent.functions";
@@ -53,6 +55,18 @@ function BookPage() {
 
   const active = (students.data ?? []).filter((s) => s.is_active);
   const selected = active.find((s) => s.id === search.student) ?? active[0];
+  // The remaining classes shown here are this month's billing period, counted from its
+  // sessions — the same number as the home card. The global ledger balance can be higher
+  // (manual top-ups), which used to make this page disagree with home.
+  const periodBounds = periodBoundsForMonth(selected?.plan ?? "monthly", currentMonthInTaipei());
+  const { counts: periodCounts, isError: periodError } = usePeriodCounts(
+    selected?.id ?? "",
+    selected?.plan ?? "monthly",
+    periodBounds,
+    selected !== undefined,
+    selected?.balance,
+  );
+  const remaining = periodError ? (selected?.balance ?? null) : (periodCounts?.remaining ?? null);
   const leaves = useQuery({
     ...leaveSessionsQuery(selected?.id ?? ""),
     enabled: selected !== undefined,
@@ -131,7 +145,7 @@ function BookPage() {
             <div className="flex items-center justify-between rounded-xl bg-brand-soft px-4 py-3 text-brand-ink">
               <span className="font-medium">{selected.name}</span>
               <span>
-                剩餘 <strong className="font-display text-2xl">{selected.balance}</strong> 堂
+                剩餘 <strong className="font-display text-2xl">{remaining ?? "–"}</strong> 堂
               </span>
             </div>
             {!selected.class_name ? (

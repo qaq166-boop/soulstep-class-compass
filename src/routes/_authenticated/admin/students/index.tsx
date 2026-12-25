@@ -3,7 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { PageHeader, TableCard } from "@/components/admin-shell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { Pill } from "@/components/status-badge";
@@ -104,14 +111,23 @@ function StudentRow({
   return (
     <TableRow>
       <TableCell className="font-medium whitespace-nowrap">{student.name}</TableCell>
-      <TableCell className="whitespace-nowrap text-muted-foreground">{student.class_name ?? "—"}</TableCell>
+      <TableCell className="whitespace-nowrap text-muted-foreground">
+        {student.class_name ?? <Pill tone="warning">未設定班級</Pill>}
+      </TableCell>
       <TableCell className="whitespace-nowrap">{PLAN_LABEL[student.plan]}</TableCell>
       <TableCell className="whitespace-nowrap text-muted-foreground">
-        {student.schedules.filter((schedule) => schedule.is_active).map(scheduleLabel).join("、") || "—"}
+        {student.schedules
+          .filter((schedule) => schedule.is_active)
+          .map(scheduleLabel)
+          .join("、") || "—"}
       </TableCell>
-      <TableCell className="text-right font-display text-lg font-semibold">{remaining ?? "–"}</TableCell>
+      <TableCell className="text-right font-display text-lg font-semibold">
+        {remaining ?? "–"}
+      </TableCell>
       <TableCell className="text-right">{used ?? "–"}</TableCell>
-      <TableCell>{student.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}</TableCell>
+      <TableCell>
+        {student.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}
+      </TableCell>
       <TableCell className="text-right">
         <Button asChild variant="outline" size="sm">
           <Link to="/admin/students/$studentId" params={{ studentId: student.id }}>

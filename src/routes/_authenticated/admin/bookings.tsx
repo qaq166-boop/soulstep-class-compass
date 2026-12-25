@@ -23,6 +23,7 @@ import {
   reviewBooking,
 } from "@/lib/admin.functions";
 import { BOOKING_STATUS_LABEL, formatSlot, formatSlotDate } from "@/lib/format";
+import { refundedClasses } from "@/lib/makeup-slots";
 import { bookingsQuery, settingsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -110,6 +111,9 @@ function BookingsPage() {
             <TableBody>
               {bookings.data.map((booking) => {
                 const who = `${booking.student?.name ?? "學生"} ${booking.slot ? formatSlot(booking.slot) : ""}`;
+                // What cancelling the completion actually refunds: the classes deducted when
+                // this makeup was completed. The current rule may have changed since then.
+                const refunded = refundedClasses(booking.transactions, completionCost);
                 return (
                   <TableRow key={booking.id}>
                     <TableCell className="whitespace-nowrap">
@@ -251,7 +255,11 @@ function BookingsPage() {
                             onClick={() =>
                               setDialog({
                                 title: "取消完成？",
-                                description: `${who}。學生其實沒來嗎？確認後會把扣掉的 ${completionCost} 堂還回去，請假的課可以重新預約補課。`,
+                                description: `${who}。學生其實沒來嗎？${
+                                  refunded > 0
+                                    ? `確認後會把扣掉的 ${refunded} 堂還回去，請假的課可以重新預約補課。`
+                                    : "完成時沒有扣堂，所以不用還回堂數；請假的課可以重新預約補課。"
+                                }`,
                                 confirmLabel: "取消完成",
                                 noteLabel: "取消原因",
                                 destructive: true,

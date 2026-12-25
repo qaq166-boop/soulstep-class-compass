@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { ActionResult } from "./action-result";
 import { runAction, runAdminAction } from "./db.server";
+import { findDuplicateSlotTemplate } from "./makeup-slots";
 
 const note = z.string().trim().max(300);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -39,11 +40,26 @@ export const savePracticeSlotTemplate = createServerFn({ method: "POST" })
       class_name: data.className,
       location: data.location || null,
     };
-    return runAdminAction(supabase, userId, () =>
-      data.id
+    return runAdminAction(supabase, userId, async () => {
+      // Two identical templates would generate two slots at the same time every week.
+      // Editing a template must not trip over its own row, so it is left out of the check.
+      const existing = await supabase
+        .from("practice_slot_templates")
+        .select("id, weekday, start_time, end_time, class_name, location");
+      if (existing.error) return { error: existing.error };
+      const others = data.id ? existing.data.filter((t) => t.id !== data.id) : existing.data;
+      if (findDuplicateSlotTemplate(others, fields)) {
+        return {
+          error: {
+            code: "P0001",
+            message: "已經有相同的每週重複範本了，請直接編輯或重新啟用舊範本",
+          },
+        };
+      }
+      return data.id
         ? supabase.from("practice_slot_templates").update(fields).eq("id", data.id)
-        : supabase.from("practice_slot_templates").insert({ ...fields, created_by: userId }),
-    );
+        : supabase.from("practice_slot_templates").insert({ ...fields, created_by: userId });
+    });
   });
 
 /** Switches a practice slot template on or off. A deactivated template generates no new slots. */

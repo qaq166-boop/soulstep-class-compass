@@ -10,6 +10,8 @@ import {
   formatPeriodRange,
   periodBoundsForMonth,
   periodEnd,
+  PLAN_CLASSES,
+  PLAN_LABEL,
   PLAN_SUMMARY,
   type BillingPlan,
 } from "@/lib/class-calendar";
@@ -96,6 +98,47 @@ function PeriodCountBoxes({
   );
 }
 
+/**
+ * The plan line under a student's name: the plan's classes next to how many are actually
+ * scheduled this period. The plan grant alone ("每期 4 堂") reads as if four classes were
+ * scheduled, but a student who joined mid-period may only have one on the timetable. The
+ * scheduled count comes from the same period query as the count boxes below, so the two
+ * never disagree. While it loads a dash is shown; on error the line falls back to the plan
+ * text without the scheduled count. Demo pages keep the old text (no sessions to count).
+ */
+function StudentPeriodLine({
+  student,
+  month,
+  demo,
+}: {
+  student: HomeStudent;
+  month: string;
+  demo: boolean;
+}) {
+  const bounds = periodBoundsForMonth(student.plan, month);
+  const { counts } = usePeriodCounts(student.id, student.plan, bounds, !demo, student.balance);
+  const period = student.plan === "quarterly" ? "本季" : "本期";
+  if (demo) {
+    return (
+      <p className="mt-1 text-sm">
+        {PLAN_SUMMARY[student.plan]}
+        <span className="text-muted-foreground">
+          ・本期到 {formatSlotDate(periodEnd(student.plan))}
+        </span>
+      </p>
+    );
+  }
+  return (
+    <p className="mt-1 text-sm">
+      {PLAN_LABEL[student.plan]}・方案 {PLAN_CLASSES[student.plan]} 堂・已排{" "}
+      {counts?.scheduled ?? "–"} 堂
+      <span className="text-muted-foreground">
+        ・{period} {formatPeriodRange(bounds.start, bounds.end)}
+      </span>
+    </p>
+  );
+}
+
 export function ParentHomeView({
   students,
   bookings,
@@ -111,7 +154,6 @@ export function ParentHomeView({
           我的課堂
         </h1>
         {students.map((student) => {
-          const bounds = periodBoundsForMonth(student.plan, month);
           return (
             <article
               key={student.id}
@@ -123,14 +165,7 @@ export function ParentHomeView({
                   <p className="truncate text-sm text-muted-foreground">
                     {student.class_name ?? "尚未設定班級"}
                   </p>
-                  <p className="mt-1 text-sm">
-                    {PLAN_SUMMARY[student.plan]}
-                    <span className="text-muted-foreground">
-                      {demo
-                        ? `・本期到 ${formatSlotDate(periodEnd(student.plan))}`
-                        : `・${student.plan === "quarterly" ? "本季" : "本期"} ${formatPeriodRange(bounds.start, bounds.end)}`}
-                    </span>
-                  </p>
+                  <StudentPeriodLine student={student} month={month} demo={demo} />
                 </div>
                 <div className="flex shrink-0 gap-1.5">
                   {demo ? <Pill tone="warning">示範資料</Pill> : null}

@@ -194,6 +194,7 @@ function TransactionDialog({
 type DeleteSummaryCounts = {
   sessions: number;
   bookings: number;
+  practiceBookings: number;
   transactions: number;
   schedules: number;
   links: number;
@@ -245,6 +246,7 @@ function DeleteStudentDialog({
             <ul className="space-y-1 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
               <li>課堂：{summary.sessions} 堂</li>
               <li>補課預約：{summary.bookings} 筆</li>
+              <li>練習預約：{summary.practiceBookings} 筆</li>
               <li>固定上課時間：{summary.schedules} 組</li>
               <li>聯絡手機綁定：{summary.links} 個</li>
               <li>堂數異動紀錄：{summary.transactions} 筆（保留，僅解除連結）</li>
@@ -754,6 +756,10 @@ function TeacherPeriodCounts({
           登記堂數異動
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground">
+        本期方案 {counts?.total ?? PLAN_CLASSES[student.plan]} 堂，已排課 {counts?.scheduled ?? "–"}{" "}
+        堂。
+      </p>
       <p className="text-xs text-muted-foreground">
         帳面總餘額 {student.balance} 堂・總已用 {student.used_classes}{" "}
         堂（登記堂數異動調整後的總帳；本期堂數按實際上課計算，不超過帳面總餘額；手動加堂不會算進本期）
