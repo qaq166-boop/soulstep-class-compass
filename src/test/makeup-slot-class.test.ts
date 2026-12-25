@@ -167,12 +167,25 @@ describe("補課時段的班級分級", () => {
     await rejected(BOOK, [slot, beginner], "只能為已綁定的孩子預約");
     expect(await bookingCount()).toBe(0);
   });
-  it("家長／學員不能自己更改時段的班級", async () => {
-    await makeSlot("進階班");
-    // Either the table grant or the admin-only policy stops it; the class must stay as the teacher set it.
-    await db.exec("SAVEPOINT as_parent; SET LOCAL ROLE authenticated");
-    await db.query("UPDATE public.makeup_slots SET class_name='入門班' WHERE id=$1", [slot]).catch(() => undefined);
-    await db.exec("ROLLBACK TO SAVEPOINT as_parent; RESET ROLE");
+  it("老師可以指定與更改時段的班級，家長／學員不能", async () => {
+    await claims(teacher);
+    await db.exec("SET LOCAL ROLE authenticated");
+    const slot = (
+      await db.query<{ id: string }>(
+        `INSERT INTO public.makeup_slots(slot_date,start_time,end_time,capacity,class_name) VALUES(current_date+3,'14:00','15:00',5,'初階班') RETURNING id`,
+      )
+    ).rows[0]!.id;
+    const updated = await db.query("UPDATE public.makeup_slots SET class_name='進階班' WHERE id=$1", [slot]);
+    expect(updated.affectedRows).toBe(1);
+
+    await claims(parentA);
+    const blocked = await db.query("UPDATE public.makeup_slots SET class_name='入門班' WHERE id=$1", [slot]);
+    expect(blocked.affectedRows).toBe(0);
+    await db.exec("SAVEPOINT expected_error");
+    await expect(
+      db.query(`INSERT INTO public.makeup_slots(slot_date,start_time,end_time,capacity,class_name) VALUES(current_date+4,'14:00','15:00',5,'入門班')`),
+    ).rejects.toThrow("row-level security");
+    await db.exec("ROLLBACK TO SAVEPOINT expected_error; RESET ROLE");
     const row = (await db.query<{ class_name: string }>("SELECT class_name FROM public.makeup_slots WHERE id=$1", [slot])).rows[0]!;
     expect(row.class_name).toBe("進階班");
   });
