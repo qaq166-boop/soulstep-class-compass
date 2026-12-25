@@ -30,6 +30,10 @@ function ClassesPage() {
     setDraft(date);
   }, [date]);
   const draftValid = draft === "" || isValidDateString(draft);
+  // Attendance is only possible on the class day itself: the database rejects
+  // future dates ("還沒到上課日，無法點名"), and the table hides the buttons for
+  // them. Say so, or the teacher reads the missing buttons as a bug.
+  const isFuture = date > todayInTaipei();
 
   return (
     <>
@@ -55,6 +59,11 @@ function ClassesPage() {
         {!draftValid ? (
           <p className="mt-1 text-xs text-destructive">
             日期格式請用 YYYY-MM-DD（例如 2027-01-15）。
+          </p>
+        ) : null}
+        {isFuture ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            未來日期的課堂要等到當天才能點名，現在只能調整時間或取消。
           </p>
         ) : null}
       </div>
