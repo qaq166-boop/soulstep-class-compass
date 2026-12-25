@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/admin-shell";
 import { ErrorState, FieldError, LoadingRows } from "@/components/states";
 import { useAction } from "@/hooks/use-action";
-import { diagnoseAuthAdmin, diagnoseAuthCreate, updateSettings } from "@/lib/admin.functions";
+import { updateSettings } from "@/lib/admin.functions";
 import { settingsQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/admin/settings")({
@@ -29,12 +29,6 @@ function SettingsPage() {
   const [smsActivationEnabled, setSmsActivationEnabled] = useState(false);
   const [error, setError] = useState<string>();
   const save = useAction(updateSettings, "已儲存規則設定");
-  const [diagResult, setDiagResult] = useState<string>();
-  const [diagPending, setDiagPending] = useState(false);
-  const runDiag = useServerFn(diagnoseAuthAdmin);
-  const [diagCreateResult, setDiagCreateResult] = useState<string>();
-  const [diagCreatePending, setDiagCreatePending] = useState(false);
-  const runDiagCreate = useServerFn(diagnoseAuthCreate);
 
   useEffect(() => {
     if (!settings.data) return;
@@ -94,47 +88,6 @@ function SettingsPage() {
               <span>我已設定簡訊供應商並完成收訊測試，開放家長首次啟用</span>
             </label>
             <p className="text-xs leading-relaxed text-muted-foreground">預設關閉。此開關不會替您設定供應商。請先開啟手機驗證（不可自動確認）、設定 OTP 限額及簡訊模板，再開放；已啟用家長仍可用密碼登入。</p>
-          </section>
-          <section className="space-y-2 rounded-xl border border-dashed border-border p-4">
-            <h2 className="font-semibold">診斷工具 v3（暫時，查完會移除）</h2>
-            <p className="text-xs leading-relaxed text-muted-foreground">檢查建立家長帳號用的管理金鑰是否有效，以及 0936-861-220 是否已有帳號。不會顯示任何個資。</p>
-            <Button
-              type="button"
-              disabled={diagPending}
-              onClick={async () => {
-                setDiagPending(true);
-                try {
-                  const r = await runDiag({ data: {} });
-                  setDiagResult(JSON.stringify(r, null, 2));
-                } catch (e) {
-                  setDiagResult(e instanceof Error ? e.message : String(e));
-                } finally {
-                  setDiagPending(false);
-                }
-              }}
-            >
-              {diagPending ? "檢查中…" : "檢查 Auth 管理連線"}
-            </Button>
-            {diagResult ? <pre className="overflow-auto rounded-lg bg-muted p-3 text-xs">{diagResult}</pre> : null}
-            <p className="text-xs leading-relaxed text-muted-foreground">第二項：建立一個用完即刪的測試 Email 帳號，確認管理金鑰能不能建立帳號、以及 app_metadata 會不會被存下來。測完會立刻刪除，不留資料。</p>
-            <Button
-              type="button"
-              disabled={diagCreatePending}
-              onClick={async () => {
-                setDiagCreatePending(true);
-                try {
-                  const r = await runDiagCreate({ data: {} });
-                  setDiagCreateResult(JSON.stringify(r, null, 2));
-                } catch (e) {
-                  setDiagCreateResult(e instanceof Error ? e.message : String(e));
-                } finally {
-                  setDiagCreatePending(false);
-                }
-              }}
-            >
-              {diagCreatePending ? "檢查中…" : "檢查 Auth 建立帳號"}
-            </Button>
-            {diagCreateResult ? <pre className="overflow-auto rounded-lg bg-muted p-3 text-xs">{diagCreateResult}</pre> : null}
           </section>
           <FieldError message={error} />
           <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">

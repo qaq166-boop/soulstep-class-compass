@@ -273,78 +273,7 @@ export const updateSettings = createServerFn({ method: "POST" })
     ),
   );
 
-/**
- * TEMPORARY diagnostic (remove after the parent-registration failure is
- * found): checks whether the service-role key works for the GoTrue Admin API
- * and whether an Auth user already exists for the test parent phone.
- * Admin-only. Returns no emails, ids or other personal data — only booleans
- * and a count.
- */
-export const diagnoseAuthAdmin = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({}).parse(d))
-  .handler(async ({ context }) => {
-    if (!(await isAdmin(context.supabase, context.userId))) {
-      return { ok: false as const, error: "僅限管理員操作" };
-    }
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 100 });
-    if (error) {
-      return { ok: true as const, adminApiOk: false as const, error: error.message, phoneUserExists: false as const, userCount: 0 };
-    }
-    const users = data?.users ?? [];
-    const maskPhone = (phone: string) =>
-      phone.length <= 6 ? phone : `${phone.slice(0, 5)}***${phone.slice(-2)}`;
-    return {
-      ok: true as const,
-      adminApiOk: true as const,
-      error: null as string | null,
-      phoneUserExists: users.some((u) => u.phone === "+886936861220"),
-      phoneMatchNormalized: users.some(
-        (u) => (u.phone ?? "").replace(/\D/g, "") === "886936861220",
-      ),
-      maskedPhones: users.map((u) => maskPhone(u.phone ?? "")),
-      userCount: users.length,
-    };
-  });
 
-/**
- * TEMPORARY diagnostic (remove together with diagnoseAuthAdmin): proves
- * whether the GoTrue Admin API can create a user at all with the current
- * service key, and whether app_metadata round-trips through createUser.
- * Creates one throwaway email user (no phone, so the parent trigger returns
- * early), reads it back, then deletes it in the same call. Nothing persists.
- */
-export const diagnoseAuthCreate = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({}).parse(d))
-  .handler(async ({ context }) => {
-    if (!(await isAdmin(context.supabase, context.userId))) {
-      return { ok: false as const, error: "僅限管理員操作" };
-    }
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const stamp = Date.now().toString(36);
-    const email = `diag-${stamp}@example.invalid`;
-    const probePassword = `${randomBytes(12).toString("base64url")}7Xq!`;
-    const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      password: probePassword,
-      email_confirm: true,
-      app_metadata: { diag_probe: "parent_invitation_claim" },
-    });
-    if (createError || !created?.user) {
-      return { ok: true as const, emailCreateOk: false as const, error: createError?.message ?? null };
-    }
-    const { data: fetched } = await supabaseAdmin.auth.admin.getUserById(created.user.id);
-    const stored = (fetched?.user as unknown as { app_metadata?: Record<string, unknown> } | null)?.app_metadata?.["diag_probe"] ?? null;
-    const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(created.user.id);
-    return {
-      ok: true as const,
-      emailCreateOk: true as const,
-      appMetadataRoundTrip: stored,
-      deleteError: deleteError?.message ?? null,
-    };
-  });
 
 export const getSetupStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
