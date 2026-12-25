@@ -293,11 +293,17 @@ export const diagnoseAuthAdmin = createServerFn({ method: "POST" })
       return { ok: true as const, adminApiOk: false as const, error: error.message, phoneUserExists: false as const, userCount: 0 };
     }
     const users = data?.users ?? [];
+    const maskPhone = (phone: string) =>
+      phone.length <= 6 ? phone : `${phone.slice(0, 5)}***${phone.slice(-2)}`;
     return {
       ok: true as const,
       adminApiOk: true as const,
       error: null as string | null,
       phoneUserExists: users.some((u) => u.phone === "+886936861220"),
+      phoneMatchNormalized: users.some(
+        (u) => (u.phone ?? "").replace(/\D/g, "") === "886936861220",
+      ),
+      maskedPhones: users.map((u) => maskPhone(u.phone ?? "")),
       userCount: users.length,
     };
   });
