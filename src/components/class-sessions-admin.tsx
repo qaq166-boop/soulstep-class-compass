@@ -76,7 +76,7 @@ export function ScheduleSettings({ studentId }: { studentId: string }) {
     <section className="space-y-3">
       <h2 className="font-display text-xl font-semibold">固定上課時間</h2>
       <p className="text-sm text-muted-foreground">
-        每月課表依這裡的設定產生，每組固定時間取當月前四個上課日。修改不會改動已經產生的課；換時段時請停用舊的、新增一組，並把生效日設為下個月 1 日。
+        每月課表依這裡的設定產生，一個月只取前四個上課日（多組固定時間時合在一起算，依日期先後取四堂）。修改不會改動已經產生的課；換時段時請停用舊的、新增一組，並把生效日設為下個月 1 日。
       </p>
       {schedules.isPending ? (
         <LoadingRows rows={1} />

@@ -120,16 +120,15 @@ describe("固定上課時間展開為每月課表", () => {
     expect(await generate("2026-05-01")).toBe(2);
     expect(await dates()).toEqual(["2026-05-16", "2026-05-23"]);
   });
-  it("兩組固定時間各取當月前四堂", async () => {
+  it("兩組固定時間合計只取當月前四堂", async () => {
     await saturdaySchedule("2026-01-01");
     await db.query(
       `INSERT INTO public.student_class_schedules(student_id,weekday,start_time,end_time,effective_from) VALUES($1,0,'10:00','11:00','2026-01-01')`,
       [a1],
     );
-    // 2026 年 5 月的週日：3、10、17、24、31
-    expect(await generate("2026-05-01")).toBe(8);
-    expect(await dates()).not.toContain("2026-05-30");
-    expect(await dates()).not.toContain("2026-05-31");
+    // 週六 2、9…與週日 3、10…合在一起，依日期只取前四個
+    expect(await generate("2026-05-01")).toBe(4);
+    expect(await dates()).toEqual(["2026-05-02", "2026-05-03", "2026-05-09", "2026-05-10"]);
   });
   it("換時段不影響已產生的課表，只影響之後新產生的月份", async () => {
     const old = await saturdaySchedule("2026-01-01", "14:00", "15:00");
