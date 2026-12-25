@@ -239,6 +239,23 @@ export const sessionsQuery = (studentId: string, month: string, autoGenerate = f
     },
   });
 
+/** One student's classes in a date range (a billing period or quarter). Read-only: unlike the month query it never generates sessions. */
+export const sessionsRangeQuery = (studentId: string, start: string, end: string) =>
+  queryOptions({
+    queryKey: ["sessions", studentId, "range", start, end],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("class_sessions")
+        .select(SESSION_SELECT)
+        .eq("student_id", studentId)
+        .gte("class_date", start)
+        .lte("class_date", end)
+        .order("class_date");
+      if (error) throw error;
+      return data;
+    },
+  });
+
 /** Classes on leave, the ones a makeup booking can be made for. */
 export const leaveSessionsQuery = (studentId: string) =>
   queryOptions({

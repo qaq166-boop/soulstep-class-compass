@@ -11,6 +11,7 @@ import { useAction } from "@/hooks/use-action";
 import { displayPhone, formatSlot } from "@/lib/format";
 import { cancelBooking } from "@/lib/parent.functions";
 import { bookingsQuery, studentsQuery } from "@/lib/queries";
+import { currentMonthInTaipei } from "@/lib/class-calendar";
 
 export const Route = createFileRoute("/_authenticated/home")({
   head: () => ({ meta: [{ title: "我的課堂｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }] }),
@@ -21,6 +22,8 @@ function HomePage() {
   const { user } = Route.useRouteContext();
   const students = useQuery(studentsQuery());
   const bookings = useQuery(bookingsQuery());
+  // The viewed calendar month is owned here so the counters above the calendar follow the same month.
+  const [month, setMonth] = useState(currentMonthInTaipei);
   const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
   const cancel = useAction(cancelBooking, "已取消預約", () => setDialog(null));
 
@@ -55,7 +58,15 @@ function HomePage() {
         <ParentHomeView
           students={students.data}
           bookings={bookings.data}
-          calendar={<ClassCalendar students={students.data.filter((student) => student.is_active)} bookings={bookings.data} />}
+          month={month}
+          calendar={
+            <ClassCalendar
+              students={students.data.filter((student) => student.is_active)}
+              bookings={bookings.data}
+              month={month}
+              onMonthChange={setMonth}
+            />
+          }
           onCancel={(booking) =>
             setDialog({
               title: "取消這筆預約？",

@@ -1,12 +1,22 @@
 import type { ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarPlus, ChevronRight, MapPin } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { EmptyState } from "@/components/states";
-import { PLAN_SUMMARY, periodEnd, type BillingPlan } from "@/lib/class-calendar";
+import {
+  currentMonthInTaipei,
+  formatPeriodRange,
+  periodBoundsForMonth,
+  periodClassCounts,
+  periodEnd,
+  PLAN_SUMMARY,
+  type BillingPlan,
+} from "@/lib/class-calendar";
 import { formatSlot, formatSlotDate } from "@/lib/format";
+import { sessionsRangeQuery } from "@/lib/queries";
 
 export type HomeStudent = {
   id: string;
@@ -36,76 +46,127 @@ type Props = {
   onCancel?: (booking: HomeBooking) => void;
   /** The class calendar, shown between the student cards and the makeup requests. */
   calendar?: ReactNode;
+  /** Viewed calendar month ("2026-12"). The counters follow this month's billing period. */
+  month?: string;
 };
 
-export function ParentHomeView({ students, bookings, demo = false, onCancel, calendar }: Props) {
+/**
+ * A student's remaining/used classes for the viewed month's billing period, counted from that period's
+ * sessions so they match the calendar. Monthly shows the single period ending in the viewed month;
+ * quarterly shows the whole quarter. While the period's sessions load, a dash is shown instead of the
+ * stored global counters, so the next period's numbers never flash in. Demo pages have no sessions and
+ * keep showing the demo student's stored numbers.
+ */
+function PeriodCountBoxes({
+  student,
+  month,
+  demo,
+}: {
+  student: HomeStudent;
+  month: string;
+  demo: boolean;
+}) {
+  const bounds = periodBoundsForMonth(student.plan, month);
+  const sessions = useQuery({
+    ...sessionsRangeQuery(student.id, bounds.start, bounds.end),
+    enabled: !demo,
+  });
+  const counts = sessions.data ? periodClassCounts(student.plan, sessions.data, bounds) : null;
+  // Demo pages have no sessions; a failed load also falls back to the stored global counters.
+  const remaining = demo || sessions.isError ? student.balance : (counts?.remaining ?? null);
+  const used = demo || sessions.isError ? student.used_classes : (counts?.used ?? null);
+  return (
+    <div className="grid grid-cols-2 gap-3 px-5 py-5">
+      <div className="rounded-xl bg-brand-soft px-4 py-3">
+        <p className="text-sm text-brand-ink">剩餘堂數</p>
+        <p className="mt-1 font-display text-5xl font-semibold leading-none text-brand-ink">
+          {remaining ?? "–"}
+          <span className="ml-1 text-base font-normal">堂</span>
+        </p>
+      </div>
+      <div className="rounded-xl bg-muted px-4 py-3">
+        <p className="text-sm text-muted-foreground">已使用堂數</p>
+        <p className="mt-1 font-display text-5xl font-semibold leading-none text-foreground">
+          {used ?? "–"}
+          <span className="ml-1 text-base font-normal">堂</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function ParentHomeView({
+  students,
+  bookings,
+  demo = false,
+  onCancel,
+  calendar,
+  month = currentMonthInTaipei(),
+}: Props) {
   return (
     <div className="space-y-8">
       <section aria-labelledby="children-heading" className="space-y-4">
         <h1 id="children-heading" className="font-display text-2xl font-semibold">
           我的課堂
         </h1>
-        {students.map((student) => (
-          <article key={student.id} className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-5 pt-5">
-              <div className="min-w-0">
-                <h2 className="truncate text-lg font-semibold">{student.name}</h2>
-                <p className="truncate text-sm text-muted-foreground">{student.class_name ?? "尚未設定班級"}</p>
-                <p className="mt-1 text-sm">
-                  {PLAN_SUMMARY[student.plan]}
-                  <span className="text-muted-foreground">・本期到 {formatSlotDate(periodEnd(student.plan))}</span>
-                </p>
+        {students.map((student) => {
+          const bounds = periodBoundsForMonth(student.plan, month);
+          return (
+            <article
+              key={student.id}
+              className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft"
+            >
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-5 pt-5">
+                <div className="min-w-0">
+                  <h2 className="truncate text-lg font-semibold">{student.name}</h2>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {student.class_name ?? "尚未設定班級"}
+                  </p>
+                  <p className="mt-1 text-sm">
+                    {PLAN_SUMMARY[student.plan]}
+                    <span className="text-muted-foreground">
+                      {demo
+                        ? `・本期到 ${formatSlotDate(periodEnd(student.plan))}`
+                        : `・${student.plan === "quarterly" ? "本季" : "本期"} ${formatPeriodRange(bounds.start, bounds.end)}`}
+                    </span>
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1.5">
+                  {demo ? <Pill tone="warning">示範資料</Pill> : null}
+                  {!student.is_active ? <Pill tone="muted">已停用</Pill> : null}
+                </div>
               </div>
-              <div className="flex shrink-0 gap-1.5">
-                {demo ? <Pill tone="warning">示範資料</Pill> : null}
-                {!student.is_active ? <Pill tone="muted">已停用</Pill> : null}
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 px-5 py-5">
-              <div className="rounded-xl bg-brand-soft px-4 py-3">
-                <p className="text-sm text-brand-ink">剩餘堂數</p>
-                <p className="mt-1 font-display text-5xl font-semibold leading-none text-brand-ink">
-                  {student.balance}
-                  <span className="ml-1 text-base font-normal">堂</span>
-                </p>
-              </div>
-              <div className="rounded-xl bg-muted px-4 py-3">
-                <p className="text-sm text-muted-foreground">已使用堂數</p>
-                <p className="mt-1 font-display text-5xl font-semibold leading-none text-foreground">
-                  {student.used_classes}
-                  <span className="ml-1 text-base font-normal">堂</span>
-                </p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 border-t border-border bg-secondary/50 px-5 py-4">
-              {demo || !student.is_active ? (
-                <Button disabled className="h-11">
-                  <CalendarPlus aria-hidden />
-                  預約補課
-                </Button>
-              ) : (
-                <Button asChild className="h-11 bg-brand text-brand-foreground hover:bg-brand/90">
-                  <Link to="/book" search={{ student: student.id }}>
+              <PeriodCountBoxes student={student} month={month} demo={demo} />
+              <div className="grid grid-cols-2 gap-3 border-t border-border bg-secondary/50 px-5 py-4">
+                {demo || !student.is_active ? (
+                  <Button disabled className="h-11">
                     <CalendarPlus aria-hidden />
                     預約補課
-                  </Link>
-                </Button>
-              )}
-              {demo ? (
-                <Button variant="outline" disabled className="h-11">
-                  課堂紀錄
-                </Button>
-              ) : (
-                <Button asChild variant="outline" className="h-11">
-                  <Link to="/children/$studentId" params={{ studentId: student.id }}>
+                  </Button>
+                ) : (
+                  <Button asChild className="h-11 bg-brand text-brand-foreground hover:bg-brand/90">
+                    <Link to="/book" search={{ student: student.id }}>
+                      <CalendarPlus aria-hidden />
+                      預約補課
+                    </Link>
+                  </Button>
+                )}
+                {demo ? (
+                  <Button variant="outline" disabled className="h-11">
                     課堂紀錄
-                    <ChevronRight aria-hidden />
-                  </Link>
-                </Button>
-              )}
-            </div>
-          </article>
-        ))}
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline" className="h-11">
+                    <Link to="/children/$studentId" params={{ studentId: student.id }}>
+                      課堂紀錄
+                      <ChevronRight aria-hidden />
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </article>
+          );
+        })}
       </section>
 
       {calendar}

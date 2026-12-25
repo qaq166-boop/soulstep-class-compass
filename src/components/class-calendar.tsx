@@ -249,9 +249,26 @@ function SessionDialog({
 }
 
 /** Month calendar of one student's classes; tapping a class day opens its details and the leave form. */
-export function ClassCalendar({ students, bookings = [] }: { students: CalendarStudent[]; bookings?: Makeup[] }) {
+export function ClassCalendar({
+  students,
+  bookings = [],
+  month: monthProp,
+  onMonthChange,
+}: {
+  students: CalendarStudent[];
+  bookings?: Makeup[];
+  /** Viewed month ("2026-12"). When given with onMonthChange, the parent owns it so the counters above can follow the same month. */
+  month?: string;
+  onMonthChange?: (month: string) => void;
+}) {
   const [pickedStudent, setPickedStudent] = useState<string>();
-  const [month, setMonth] = useState(currentMonthInTaipei);
+  const [internalMonth, setInternalMonth] = useState(currentMonthInTaipei);
+  const month = monthProp ?? internalMonth;
+  const changeMonth = (delta: number) => {
+    const next = shiftMonth(month, delta);
+    if (onMonthChange) onMonthChange(next);
+    else setInternalMonth(next);
+  };
   const [selectedDate, setSelectedDate] = useState<string>();
   const student = students.find((item) => item.id === pickedStudent) ?? students[0];
   const sessions = useQuery({ ...sessionsQuery(student?.id ?? "", month, true), enabled: student !== undefined });
@@ -294,13 +311,13 @@ export function ClassCalendar({ students, bookings = [] }: { students: CalendarS
 
       <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
-          <Button variant="outline" size="icon" aria-label="上個月" onClick={() => setMonth((value) => shiftMonth(value, -1))}>
+          <Button variant="outline" size="icon" aria-label="上個月" onClick={() => changeMonth(-1)}>
             <ChevronLeft aria-hidden />
           </Button>
           <p className="text-center font-display text-lg font-semibold" aria-live="polite">
             {monthLabel(month)}
           </p>
-          <Button variant="outline" size="icon" aria-label="下個月" onClick={() => setMonth((value) => shiftMonth(value, 1))}>
+          <Button variant="outline" size="icon" aria-label="下個月" onClick={() => changeMonth(1)}>
             <ChevronRight aria-hidden />
           </Button>
         </div>

@@ -54,6 +54,59 @@ export function periodEnd(plan: BillingPlan, day: string = taipeiToday()): strin
   return periodBounds(plan, day).end;
 }
 
+/**
+ * The billing period (or quarter) a viewed calendar month belongs to: the one that ends on the 28th of
+ * that month (or the quarter-end 28th). A calendar month straddles two periods (days 1–28 in one, from
+ * the 29th in the next); the counters always follow the period that ends in the viewed month, never the
+ * next one. Monthly is fixed to that single period; quarterly is the whole quarter ending that month.
+ */
+export function periodBoundsForMonth(
+  plan: BillingPlan,
+  month: string,
+): { start: string; end: string } {
+  return periodBounds(plan, `${month}-28`);
+}
+
+/** "11/29–12/28", or with years when the range crosses New Year ("2026/12/29–2027/3/28"). */
+export function formatPeriodRange(start: string, end: string): string {
+  const [sy, sm, sd] = start.split("-").map(Number);
+  const [ey, em, ed] = end.split("-").map(Number);
+  return sy === ey ? `${sm}/${sd}–${em}/${ed}` : `${sy}/${sm}/${sd}–${ey}/${em}/${ed}`;
+}
+
+/** A class that used up one of the period's classes: attended, or made up after a leave. */
+export const isConsumedSession = (status: SessionStatus) =>
+  status === "attended" || status === "makeup_completed";
+
+export type PeriodClassCounts = {
+  start: string;
+  end: string;
+  total: number;
+  used: number;
+  remaining: number;
+};
+
+/**
+ * Remaining/used classes for one billing period, counted from the period's sessions so the numbers match
+ * the checkmarks on the calendar. A session counts as used once it was attended or completed as a makeup;
+ * scheduled, on-leave, absent and cancelled sessions do not use a class. Remaining never goes below zero:
+ * extra consumed sessions (for example added by hand) show as used beyond the plan's classes.
+ */
+export function periodClassCounts(
+  plan: BillingPlan,
+  sessions: { class_date: string; status: SessionStatus }[],
+  bounds: { start: string; end: string },
+): PeriodClassCounts {
+  const total = PLAN_CLASSES[plan];
+  const used = sessions.filter(
+    (session) =>
+      session.class_date >= bounds.start &&
+      session.class_date <= bounds.end &&
+      isConsumedSession(session.status),
+  ).length;
+  return { ...bounds, total, used, remaining: Math.max(0, total - used) };
+}
+
 export const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"] as const;
 
 export const SESSION_STATUS_LABEL: Record<SessionStatus, string> = {
