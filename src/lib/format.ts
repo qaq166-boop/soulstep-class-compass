@@ -76,6 +76,7 @@ export const TXN_TYPE_LABEL: Record<Enums["balance_txn_type"], string> = {
   reversal: "撤銷／退回",
   no_show: "補課未到",
   cancellation: "取消預約",
+  period_renewal: "新期更新",
 };
 
 export function signed(amount: number): string {

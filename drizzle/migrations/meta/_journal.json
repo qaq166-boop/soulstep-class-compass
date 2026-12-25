@@ -71,6 +71,13 @@
       "when": 1798173023723,
       "tag": "0009_class_sessions_first_four_combined",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798177081508,
+      "tag": "0010_billing_plans_period_renewal",
+      "breakpoints": true
     }
   ]
 }

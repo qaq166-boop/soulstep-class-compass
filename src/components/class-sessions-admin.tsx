@@ -28,6 +28,7 @@ import {
   isLeave,
   monthLabel,
   SESSION_STATUS_LABEL,
+  type BillingPlan,
   shiftMonth,
   WEEKDAY_NAMES,
   type SessionStatus,
@@ -57,7 +58,7 @@ const STATUS_TONE: Record<SessionStatus, "success" | "warning" | "muted" | "bran
   makeup_completed: "muted",
 };
 
-export function ScheduleSettings({ studentId }: { studentId: string }) {
+export function ScheduleSettings({ studentId, plan }: { studentId: string; plan: BillingPlan }) {
   const schedules = useQuery(schedulesQuery(studentId));
   const [weekday, setWeekday] = useState("6");
   const [startTime, setStartTime] = useState("");
@@ -76,7 +77,10 @@ export function ScheduleSettings({ studentId }: { studentId: string }) {
     <section className="space-y-3">
       <h2 className="font-display text-xl font-semibold">固定上課時間</h2>
       <p className="text-sm text-muted-foreground">
-        每月課表依這裡的設定產生，一個月只取前四個上課日（多組固定時間時合在一起算，依日期先後取四堂）。修改不會改動已經產生的課；換時段時請停用舊的、新增一組，並把生效日設為下個月 1 日。
+        {plan === "quarterly"
+          ? "季費：每季課表依這裡的設定產生，一季只取前十二個上課日（多組固定時間時合在一起算，依日期先後取十二堂）；季中加入只算生效日之後的上課日。"
+          : "月費：每月課表依這裡的設定產生，一個月只取前四個上課日（多組固定時間時合在一起算，依日期先後取四堂）。"}
+        修改不會改動已經產生的課；換時段時請停用舊的、新增一組，並把生效日設為下一期的 1 日。
       </p>
       {schedules.isPending ? (
         <LoadingRows rows={1} />
@@ -112,7 +116,7 @@ export function ScheduleSettings({ studentId }: { studentId: string }) {
 
       <form
         noValidate
-        className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[8rem_repeat(4,minmax(0,1fr))_auto] lg:items-end"
+        className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (!startTime || !endTime) return setError("請填寫開始與結束時間");
@@ -122,10 +126,10 @@ export function ScheduleSettings({ studentId }: { studentId: string }) {
           add.mutate({ studentId, weekday: Number(weekday), startTime, endTime, location: location.trim(), effectiveFrom });
         }}
       >
-        <div>
+        <div className="min-w-0">
           <Label htmlFor="schedule-weekday">星期</Label>
           <Select value={weekday} onValueChange={setWeekday}>
-            <SelectTrigger id="schedule-weekday" className="mt-1.5">
+            <SelectTrigger id="schedule-weekday" className="mt-1.5 w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -137,27 +141,27 @@ export function ScheduleSettings({ studentId }: { studentId: string }) {
             </SelectContent>
           </Select>
         </div>
-        <div>
+        <div className="min-w-0">
           <Label htmlFor="schedule-start">開始時間</Label>
-          <Input id="schedule-start" className="mt-1.5" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+          <Input id="schedule-start" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
         </div>
-        <div>
+        <div className="min-w-0">
           <Label htmlFor="schedule-end">結束時間</Label>
-          <Input id="schedule-end" className="mt-1.5" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+          <Input id="schedule-end" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
         </div>
-        <div>
+        <div className="min-w-0">
           <Label htmlFor="schedule-location">地點（選填）</Label>
           <Input id="schedule-location" className="mt-1.5" value={location} maxLength={100} onChange={(e) => setLocation(e.target.value)} />
         </div>
-        <div>
+        <div className="min-w-0">
           <Label htmlFor="schedule-from">生效日</Label>
-          <Input id="schedule-from" className="mt-1.5" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+          <Input id="schedule-from" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
         </div>
-        <Button type="submit" disabled={add.isPending}>
-          {add.isPending ? "儲存中…" : "新增固定時間"}
-        </Button>
-        <div className="sm:col-span-2 lg:col-span-6">
+        <div className="min-w-0 sm:col-span-2">
           <FieldError message={error} />
+          <Button type="submit" className="mt-1 w-full sm:w-auto" disabled={add.isPending}>
+            {add.isPending ? "儲存中…" : "新增固定時間"}
+          </Button>
         </div>
       </form>
     </section>
@@ -197,13 +201,13 @@ function RescheduleDialog({ session, onClose }: { session: AdminSession | null; 
               <DialogDescription>{formatSlotDate(session.class_date)}。只改這一堂，不影響固定上課時間與其他堂。</DialogDescription>
             </DialogHeader>
             <div className="my-4 grid grid-cols-2 gap-3">
-              <div>
+              <div className="min-w-0">
                 <Label htmlFor="session-start">開始時間</Label>
-                <Input id="session-start" className="mt-1.5" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                <Input id="session-start" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <Label htmlFor="session-end">結束時間</Label>
-                <Input id="session-end" className="mt-1.5" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+                <Input id="session-end" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
               </div>
               <div className="col-span-2">
                 <Label htmlFor="session-location">地點（選填）</Label>
@@ -361,7 +365,7 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
   );
 }
 
-export function MonthSessions({ studentId }: { studentId: string }) {
+export function MonthSessions({ studentId, plan }: { studentId: string; plan: BillingPlan }) {
   const [month, setMonth] = useState(currentMonthInTaipei);
   const sessions = useQuery(sessionsQuery(studentId, month));
   const queryClient = useQueryClient();
@@ -386,7 +390,7 @@ export function MonthSessions({ studentId }: { studentId: string }) {
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <h2 className="font-display text-xl font-semibold">{isCurrent ? "本月課表" : "課表"}</h2>
         <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
-          {generate.isPending ? "產生中…" : isCurrent ? "產生本月課表" : "產生這個月課表"}
+          {generate.isPending ? "產生中…" : plan === "quarterly" ? "產生這一季課表" : isCurrent ? "產生本月課表" : "產生這個月課表"}
         </Button>
       </div>
       <div className="flex items-center gap-2">

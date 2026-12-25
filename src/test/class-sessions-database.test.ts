@@ -271,3 +271,100 @@ describe("老師點名", () => {
     expect(await balance()).toBe(0);
   });
 });
+
+describe("收費方案：月費／季費", () => {
+  const plan = (student: string, value: string) => db.query("UPDATE public.students SET plan=$2 WHERE id=$1", [student, value]);
+  /** Puts the student back in a period that ended long ago, so the next check starts a new one. */
+  const expire = (student: string) => db.query("UPDATE public.students SET plan_period_start='2000-01-01' WHERE id=$1", [student]);
+  const renew = async () => (await db.query<{ n: number }>("SELECT public.renew_due_periods() AS n")).rows[0]!.n;
+  const balanceOf = async (student: string) =>
+    (await db.query<{ balance: number }>("SELECT balance FROM public.students WHERE id=$1", [student])).rows[0]?.balance;
+
+  it("季費一季最多產生前十二個課日；月費仍是每月四堂", async () => {
+    // 2026 年第 2 季的週六共 13 個：4/4 … 6/27
+    await plan(a1, "quarterly");
+    await saturdaySchedule("2026-01-01");
+    expect(await generate("2026-05-01")).toBe(12);
+    const all = await dates();
+    expect(all).toHaveLength(12);
+    expect(all[0]).toBe("2026-04-04");
+    expect(all[11]).toBe("2026-06-20");
+    expect(await generate("2026-06-01")).toBe(0);
+
+    await db.query(
+      `INSERT INTO public.student_class_schedules(student_id,weekday,start_time,end_time,effective_from) VALUES($1,6,'10:00','11:00','2026-01-01')`,
+      [b1],
+    );
+    expect(await generate("2026-05-01", b1)).toBe(4);
+    expect(await dates(b1)).toEqual(["2026-05-02", "2026-05-09", "2026-05-16", "2026-05-23"]);
+  });
+  it("季中加入只產生生效日之後的課日，上限仍是十二堂", async () => {
+    await plan(a1, "quarterly");
+    await saturdaySchedule("2026-05-10");
+    expect(await generate("2026-04-01")).toBe(7);
+    expect((await dates())[0]).toBe("2026-05-16");
+  });
+  it("季費多組固定時間合併計算，仍只取十二個課日", async () => {
+    await plan(a1, "quarterly");
+    await saturdaySchedule("2026-01-01");
+    await db.query(
+      `INSERT INTO public.student_class_schedules(student_id,weekday,start_time,end_time,effective_from) VALUES($1,0,'10:00','11:00','2026-01-01')`,
+      [a1],
+    );
+    expect(await generate("2026-04-01")).toBe(12);
+    expect((await dates()).at(-1)).toBe("2026-05-10");
+  });
+  it("月費新的一期：剩餘堂數回到 4 堂、上期沒上完的歸零，並留下紀錄；同一期不重複更新", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',7,'隔離測試');`);
+    await expire(a1);
+    expect(await renew()).toBe(1);
+    expect(await balanceOf(a1)).toBe(4);
+    expect(await balanceOf(b1)).toBe(0);
+    const txn = (
+      await db.query<{ amount: number; balance_after: number }>(
+        "SELECT amount, balance_after FROM public.class_balance_transactions WHERE student_id=$1 AND type='period_renewal'",
+        [a1],
+      )
+    ).rows;
+    expect(txn).toEqual([{ amount: -3, balance_after: 4 }]);
+    expect(await renew()).toBe(0);
+    expect(await balanceOf(a1)).toBe(4);
+  });
+  it("季費新的一季：剩餘堂數回到 12 堂，並產生當季課表", async () => {
+    await plan(a1, "quarterly");
+    await saturdaySchedule("2020-01-01");
+    await expire(a1);
+    expect(await renew()).toBe(1);
+    expect(await balanceOf(a1)).toBe(12);
+    expect(await dates()).toHaveLength(12);
+  });
+  it("更改方案不會立刻變動剩餘堂數；停用的學生不更新", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',2,'隔離測試');`);
+    await plan(a1, "quarterly");
+    expect(await renew()).toBe(0);
+    expect(await balanceOf(a1)).toBe(2);
+    await expire(a1);
+    await db.query("UPDATE public.students SET is_active=false WHERE id=$1", [a1]);
+    expect(await renew()).toBe(0);
+    expect(await balanceOf(a1)).toBe(2);
+  });
+  it("家長／學員開啟頁面只會更新自己綁定的學生；非密碼登入不會更新", async () => {
+    await expire(a1);
+    await expire(b1);
+    await claims(parentA, "otp");
+    expect(await renew()).toBe(0);
+    await claims(parentA);
+    expect(await renew()).toBe(1);
+    expect(await balanceOf(a1)).toBe(4);
+    expect(await balanceOf(b1)).toBe(0);
+  });
+  it("家長／學員不能自行更改方案；老師可以", async () => {
+    await claims(parentA);
+    await db.exec("SET LOCAL ROLE authenticated");
+    expect((await db.query("UPDATE public.students SET plan='quarterly' WHERE id=$1", [a1])).affectedRows).toBe(0);
+    await rejected("UPDATE public.students SET plan_period_start='2000-01-01' WHERE id=$1", [a1], "permission denied");
+    await claims(teacher);
+    expect((await db.query("UPDATE public.students SET plan='quarterly' WHERE id=$1", [a1])).affectedRows).toBe(1);
+    await db.exec("RESET ROLE");
+  });
+});

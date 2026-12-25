@@ -20,8 +20,8 @@ export const Route = createFileRoute("/demo")({
 
 // Fictional sample rows for this page only. They are never written to the database.
 const demoStudents: HomeStudent[] = [
-  { id: "demo-1", name: "示範學生 A", class_name: "示範班級・週六兒童 Hip Hop", is_active: true, balance: 6, used_classes: 4 },
-  { id: "demo-2", name: "示範學生 B", class_name: "示範班級・週三 Popping 基礎", is_active: true, balance: 2, used_classes: 8 },
+  { id: "demo-1", name: "示範學生 A", class_name: "示範班級・週六兒童 Hip Hop", is_active: true, plan: "monthly" as const, balance: 6, used_classes: 4 },
+  { id: "demo-2", name: "示範學生 B", class_name: "示範班級・週三 Popping 基礎", is_active: true, plan: "monthly" as const, balance: 2, used_classes: 8 },
 ];
 
 const demoBookings: HomeBooking[] = [

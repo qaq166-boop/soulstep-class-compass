@@ -20,6 +20,20 @@ export function makeupsByDate<T extends { student_id: string; status: BookingSta
   return map;
 }
 
+export type BillingPlan = Database["public"]["Enums"]["billing_plan"];
+
+export const PLAN_LABEL: Record<BillingPlan, string> = { monthly: "月費", quarterly: "季費" };
+/** Classes a plan gives each period; the database resets the balance to the same numbers. */
+export const PLAN_CLASSES: Record<BillingPlan, number> = { monthly: 4, quarterly: 12 };
+export const PLAN_SUMMARY: Record<BillingPlan, string> = { monthly: "月費・每月 4 堂", quarterly: "季費・每季 12 堂" };
+
+/** Last day of the plan's current period: the month's end, or the calendar quarter's end. */
+export function periodEnd(plan: BillingPlan, month: string = currentMonthInTaipei()): string {
+  const [y = 0, m = 1] = month.split("-").map(Number);
+  const endMonth = plan === "quarterly" ? Math.ceil(m / 3) * 3 : m;
+  return monthBounds(`${y}-${String(endMonth).padStart(2, "0")}`).last;
+}
+
 export const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"] as const;
 
 export const SESSION_STATUS_LABEL: Record<SessionStatus, string> = {

@@ -3,12 +3,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { FieldError } from "@/components/states";
 import { useAction } from "@/hooks/use-action";
 import { saveStudent } from "@/lib/admin.functions";
+import { PLAN_SUMMARY, type BillingPlan } from "@/lib/class-calendar";
 
-type Editable = { id: string; name: string; class_name: string | null; is_active: boolean };
+type Editable = { id: string; name: string; class_name: string | null; is_active: boolean; plan: BillingPlan };
 
 export function StudentFormDialog({
   open,
@@ -22,6 +24,7 @@ export function StudentFormDialog({
   const [name, setName] = useState("");
   const [className, setClassName] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [plan, setPlan] = useState<BillingPlan>("monthly");
   const [error, setError] = useState<string>();
   const save = useAction(saveStudent, student ? "已更新學生資料" : "已新增學生", onClose);
 
@@ -30,6 +33,7 @@ export function StudentFormDialog({
     setName(student?.name ?? "");
     setClassName(student?.class_name ?? "");
     setIsActive(student?.is_active ?? true);
+    setPlan(student?.plan ?? "monthly");
     setError(undefined);
   }, [open, student]);
 
@@ -51,6 +55,7 @@ export function StudentFormDialog({
               name: trimmed,
               className: className.trim(),
               isActive,
+              plan,
             });
           }}
         >
@@ -67,6 +72,22 @@ export function StudentFormDialog({
             <div>
               <Label htmlFor="student-class">班級（選填）</Label>
               <Input id="student-class" className="mt-1.5" value={className} maxLength={60} onChange={(e) => setClassName(e.target.value)} />
+            </div>
+            <div>
+              <Label htmlFor="student-plan">方案</Label>
+              <Select value={plan} onValueChange={(value) => setPlan(value as BillingPlan)}>
+                <SelectTrigger id="student-plan" className="mt-1.5">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="monthly">{PLAN_SUMMARY.monthly}</SelectItem>
+                  <SelectItem value="quarterly">{PLAN_SUMMARY.quarterly}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="mt-1 text-xs text-muted-foreground">
+                每期第一天（月費每月 1 日、季費每季首月 1 日）剩餘堂數會自動回到方案堂數，沒上完的不累計。
+                {student ? "更改方案不會立刻變動剩餘堂數，新的一期開始時才更新。" : "新學生的堂數從 0 開始，本期堂數請在學生頁登記。"}
+              </p>
             </div>
             {student ? (
               <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">

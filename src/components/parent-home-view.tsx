@@ -5,6 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { EmptyState } from "@/components/states";
+import { PLAN_SUMMARY, periodEnd, type BillingPlan } from "@/lib/class-calendar";
 import { formatSlot, formatSlotDate } from "@/lib/format";
 
 export type HomeStudent = {
@@ -12,6 +13,7 @@ export type HomeStudent = {
   name: string;
   class_name: string | null;
   is_active: boolean;
+  plan: BillingPlan;
   balance: number;
   used_classes: number;
 };
@@ -49,6 +51,10 @@ export function ParentHomeView({ students, bookings, demo = false, onCancel, cal
               <div className="min-w-0">
                 <h2 className="truncate text-lg font-semibold">{student.name}</h2>
                 <p className="truncate text-sm text-muted-foreground">{student.class_name ?? "尚未設定班級"}</p>
+                <p className="mt-1 text-sm">
+                  {PLAN_SUMMARY[student.plan]}
+                  <span className="text-muted-foreground">・本期到 {formatSlotDate(periodEnd(student.plan))}</span>
+                </p>
               </div>
               <div className="flex shrink-0 gap-1.5">
                 {demo ? <Pill tone="warning">示範資料</Pill> : null}

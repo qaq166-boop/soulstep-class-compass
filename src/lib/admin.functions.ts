@@ -18,12 +18,13 @@ export const saveStudent = createServerFn({ method: "POST" })
         name: z.string().trim().min(1).max(60),
         className: z.string().trim().max(60),
         isActive: z.boolean(),
+        plan: z.enum(["monthly", "quarterly"]),
       })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const fields = { name: data.name, class_name: data.className || null, is_active: data.isActive };
+    const fields = { name: data.name, class_name: data.className || null, is_active: data.isActive, plan: data.plan };
     const id = data.id;
     return runAdminAction(supabase, userId, () =>
       id

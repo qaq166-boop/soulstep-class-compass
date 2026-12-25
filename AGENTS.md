@@ -38,3 +38,6 @@ use the editor.
 
 ## Class sessions
 - `class_sessions` is written only by SECURITY DEFINER database functions (generation, leave, roll call, single-class changes); never grant table writes to app roles, because status changes carry balance and deadline rules.
+
+## Billing periods
+- Period renewal (balance reset and class generation) happens lazily through the `renew_due_periods` RPC that `src/lib/queries.ts` calls before reads; keep it idempotent per period instead of adding a scheduled job, so no one has to trigger it by hand.

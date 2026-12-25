@@ -9,14 +9,30 @@ type BookingStatus = Database["public"]["Enums"]["booking_status"];
 const BOOKING_SELECT =
   "id, status, parent_note, admin_note, created_at, updated_at, student_id, slot_id, makeup_for_session_id, makeup_for:class_sessions!makeup_bookings_makeup_for_session_id_fkey(class_date), student:students(id, name, class_name), slot:makeup_slots(id, slot_date, start_time, end_time, location), attendance:attendance_records(status), transactions:class_balance_transactions(type, amount, balance_after, created_at)" as const;
 
+let renewing: Promise<void> | null = null;
+/**
+ * Starts any billing period that has begun (balance back to the plan's classes, classes generated) before data is read,
+ * so nobody has to do it by hand each month. The database decides which students the caller may renew.
+ */
+function ensurePeriods(): Promise<void> {
+  renewing ??= (async () => {
+    const { error } = await supabase.rpc("renew_due_periods");
+    if (error) console.error("[periods]", error.message);
+  })().finally(() => {
+    renewing = null;
+  });
+  return renewing;
+}
+
 // Row-level security decides what comes back: a parent gets only linked children, an admin gets everything.
 export const studentsQuery = () =>
   queryOptions({
     queryKey: ["students"],
     queryFn: async () => {
+      await ensurePeriods();
       const { data, error } = await supabase
         .from("students")
-        .select("id, name, class_name, is_active, balance, used_classes, created_at, schedules:student_class_schedules(weekday, start_time, is_active)")
+        .select("id, name, class_name, is_active, plan, balance, used_classes, created_at, schedules:student_class_schedules(weekday, start_time, is_active)")
         .order("is_active", { ascending: false })
         .order("name");
       if (error) throw error;
@@ -28,9 +44,10 @@ export const studentQuery = (id: string) =>
   queryOptions({
     queryKey: ["students", id],
     queryFn: async () => {
+      await ensurePeriods();
       const { data, error } = await supabase
         .from("students")
-        .select("id, name, class_name, is_active, balance, used_classes, created_at")
+        .select("id, name, class_name, is_active, plan, balance, used_classes, created_at")
         .eq("id", id)
         .maybeSingle();
       if (error) throw error;
@@ -42,6 +59,7 @@ export const transactionsQuery = (studentId: string) =>
   queryOptions({
     queryKey: ["transactions", studentId],
     queryFn: async () => {
+      await ensurePeriods();
       const { data, error } = await supabase
         .from("class_balance_transactions")
         .select("id, type, amount, balance_after, note, reverses_transaction_id, created_at")
@@ -189,6 +207,7 @@ export const sessionsQuery = (studentId: string, month: string, autoGenerate = f
   queryOptions({
     queryKey: ["sessions", studentId, month],
     queryFn: async () => {
+      await ensurePeriods();
       const { first, last } = monthBounds(month);
       const load = () =>
         supabase
@@ -232,6 +251,7 @@ export const sessionsByDateQuery = (date: string) =>
   queryOptions({
     queryKey: ["sessions", "date", date],
     queryFn: async () => {
+      await ensurePeriods();
       const { data, error } = await supabase
         .from("class_sessions")
         .select(`${SESSION_SELECT}, student:students(id, name)`)

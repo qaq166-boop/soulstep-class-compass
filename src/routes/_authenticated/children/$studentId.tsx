@@ -7,6 +7,8 @@ import { BookingStatusBadge } from "@/components/status-badge";
 import { formatDateTime, formatSlot, signed, TXN_TYPE_LABEL } from "@/lib/format";
 import { bookingsQuery, studentQuery, transactionsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { PLAN_SUMMARY, periodEnd } from "@/lib/class-calendar";
+import { formatSlotDate as formatPlanDate } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/children/$studentId")({
   head: () => ({ meta: [{ title: "課堂紀錄｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }] }),
@@ -43,6 +45,10 @@ function ChildPage() {
             <div>
               <h1 className="font-display text-2xl font-semibold">{student.data.name}</h1>
               <p className="text-sm text-muted-foreground">{student.data.class_name ?? "尚未設定班級"}</p>
+              <p className="mt-1 text-sm">
+                {PLAN_SUMMARY[student.data.plan]}
+                <span className="text-muted-foreground">・本期到 {formatPlanDate(periodEnd(student.data.plan))}</span>
+              </p>
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <div className="rounded-xl bg-brand-soft px-4 py-3 text-brand-ink">
                   <p className="text-sm">剩餘堂數</p>

@@ -589,6 +589,8 @@ export type Database = {
           id: string
           is_active: boolean
           name: string
+          plan: Database["public"]["Enums"]["billing_plan"]
+          plan_period_start: string | null
           updated_at: string
           used_classes: number
         }
@@ -601,6 +603,8 @@ export type Database = {
           id?: string
           is_active?: boolean
           name: string
+          plan?: Database["public"]["Enums"]["billing_plan"]
+          plan_period_start?: string | null
           updated_at?: string
           used_classes?: number
         }
@@ -612,6 +616,8 @@ export type Database = {
           id?: string
           is_active?: boolean
           name?: string
+          plan?: Database["public"]["Enums"]["billing_plan"]
+          plan_period_start?: string | null
           updated_at?: string
           used_classes?: number
         }
@@ -644,6 +650,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      _generate_class_sessions: {
+        Args: { p_month: string; p_student: string }
+        Returns: number
+      }
       _post_balance_txn: {
         Args: {
           p_actor: string
@@ -665,6 +675,10 @@ export type Database = {
           p_student: string
         }
         Returns: string
+      }
+      _renew_student_period: {
+        Args: { p_actor: string; p_student: string }
+        Returns: boolean
       }
       admin_cancel_class_session: {
         Args: { p_note: string; p_session: string }
@@ -748,6 +762,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      plan_period_start: {
+        Args: {
+          p_day: string
+          p_plan: Database["public"]["Enums"]["billing_plan"]
+        }
+        Returns: string
+      }
+      renew_due_periods: { Args: Record<PropertyKey, never>; Returns: number }
       request_class_leave: {
         Args: { p_reason: string; p_session: string }
         Returns: undefined
@@ -777,6 +799,8 @@ export type Database = {
         | "reversal"
         | "no_show"
         | "cancellation"
+        | "period_renewal"
+      billing_plan: "monthly" | "quarterly"
       booking_status:
         | "pending"
         | "approved"
@@ -930,7 +954,9 @@ export const Constants = {
         "reversal",
         "no_show",
         "cancellation",
+        "period_renewal",
       ],
+      billing_plan: ["monthly", "quarterly"],
       booking_status: [
         "pending",
         "approved",

@@ -20,8 +20,9 @@ import { Pill } from "@/components/status-badge";
 import { StudentFormDialog } from "@/components/student-form-dialog";
 import { useAction } from "@/hooks/use-action";
 import { addParentLink, updateParentLink, setParentAccess, postTransaction, removeParentLink, reverseTransaction, createParentInvitation } from "@/lib/admin.functions";
-import { displayPhone, formatDateTime, normalizeTaiwanMobile, signed, TXN_TYPE_LABEL } from "@/lib/format";
+import { displayPhone, formatDateTime, formatSlotDate, normalizeTaiwanMobile, signed, TXN_TYPE_LABEL } from "@/lib/format";
 import { linksQuery, parentAccessQuery, studentQuery, transactionsQuery } from "@/lib/queries";
+import { PLAN_CLASSES, PLAN_SUMMARY, periodEnd } from "@/lib/class-calendar";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/students/$studentId")({
@@ -439,6 +440,9 @@ function StudentDetailPage() {
               {data.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}
             </h1>
             <p className="text-sm text-muted-foreground">{data.class_name ?? "尚未設定班級"}</p>
+            <p className="mt-1 text-sm">
+              {PLAN_SUMMARY[data.plan]}・本期到期日 {formatSlotDate(periodEnd(data.plan))}
+            </p>
           </div>
           <Button variant="outline" onClick={() => setEditing(true)}>
             編輯資料
@@ -450,6 +454,7 @@ function StudentDetailPage() {
         <div className="rounded-2xl bg-brand-soft px-5 py-4 text-brand-ink">
           <p className="text-sm">剩餘堂數</p>
           <p className="font-display text-5xl font-semibold">{data.balance}</p>
+          <p className="mt-1 text-xs">下一期開始時自動回到 {PLAN_CLASSES[data.plan]} 堂，沒上完的不累計</p>
         </div>
         <div className="rounded-2xl bg-muted px-5 py-4">
           <p className="text-sm text-muted-foreground">已使用堂數</p>
@@ -462,8 +467,8 @@ function StudentDetailPage() {
 
       <ParentLinks studentId={studentId} />
 
-      <ScheduleSettings studentId={studentId} />
-      <MonthSessions studentId={studentId} />
+      <ScheduleSettings studentId={studentId} plan={data.plan} />
+      <MonthSessions studentId={studentId} plan={data.plan} />
       <StudentBookings studentId={studentId} />
 
       <section className="space-y-3">
@@ -503,7 +508,7 @@ function StudentDetailPage() {
                       <TableCell className="text-right whitespace-nowrap">
                         {reversed ? (
                           <Pill tone="muted">已撤銷</Pill>
-                        ) : txn.type === "reversal" || txn.amount === 0 ? null : (
+                        ) : txn.type === "reversal" || txn.type === "period_renewal" || txn.amount === 0 ? null : (
                           <Button
                             variant="outline"
                             size="sm"

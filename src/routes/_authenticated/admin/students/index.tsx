@@ -8,7 +8,7 @@ import { PageHeader, TableCard } from "@/components/admin-shell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { Pill } from "@/components/status-badge";
 import { StudentFormDialog } from "@/components/student-form-dialog";
-import { scheduleLabel } from "@/lib/class-calendar";
+import { PLAN_LABEL, scheduleLabel } from "@/lib/class-calendar";
 import { studentsQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/admin/students/")({
@@ -48,6 +48,7 @@ function StudentsPage() {
               <TableRow>
                 <TableHead>姓名</TableHead>
                 <TableHead>班級</TableHead>
+                <TableHead>方案</TableHead>
                 <TableHead>固定上課時間</TableHead>
                 <TableHead className="text-right">剩餘堂數</TableHead>
                 <TableHead className="text-right">已使用</TableHead>
@@ -60,6 +61,7 @@ function StudentsPage() {
                 <TableRow key={student.id}>
                   <TableCell className="font-medium whitespace-nowrap">{student.name}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{student.class_name ?? "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap">{PLAN_LABEL[student.plan]}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
                     {student.schedules.filter((schedule) => schedule.is_active).map(scheduleLabel).join("、") || "—"}
                   </TableCell>
