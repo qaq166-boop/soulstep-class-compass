@@ -96,7 +96,7 @@ function SettingsPage() {
             <p className="text-xs leading-relaxed text-muted-foreground">預設關閉。此開關不會替您設定供應商。請先開啟手機驗證（不可自動確認）、設定 OTP 限額及簡訊模板，再開放；已啟用家長仍可用密碼登入。</p>
           </section>
           <section className="space-y-2 rounded-xl border border-dashed border-border p-4">
-            <h2 className="font-semibold">診斷工具（暫時，查完會移除）</h2>
+            <h2 className="font-semibold">診斷工具 v3（暫時，查完會移除）</h2>
             <p className="text-xs leading-relaxed text-muted-foreground">檢查建立家長帳號用的管理金鑰是否有效，以及 0936-861-220 是否已有帳號。不會顯示任何個資。</p>
             <Button
               type="button"
