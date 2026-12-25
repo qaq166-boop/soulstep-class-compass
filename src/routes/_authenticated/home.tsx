@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { ChangePasswordCard } from "@/components/change-password-card";
 import { ClassCalendar } from "@/components/class-calendar";
 import { LineLinkCard } from "@/components/line-link-card";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
@@ -85,6 +86,7 @@ function HomePage() {
           />
         </>
       )}
+      <ChangePasswordCard />
       <NoteDialog config={dialog} pending={cancel.isPending} onClose={() => setDialog(null)} />
     </ParentShell>
   );
