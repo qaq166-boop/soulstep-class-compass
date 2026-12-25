@@ -8,7 +8,8 @@ import { PageHeader, TableCard } from "@/components/admin-shell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { Pill } from "@/components/status-badge";
 import { StudentFormDialog } from "@/components/student-form-dialog";
-import { PLAN_LABEL, scheduleLabel } from "@/lib/class-calendar";
+import { PLAN_LABEL, periodBounds, scheduleLabel, type BillingPlan } from "@/lib/class-calendar";
+import { usePeriodCounts } from "@/hooks/use-period-counts";
 import { studentsQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/admin/students/")({
@@ -58,24 +59,7 @@ function StudentsPage() {
             </TableHeader>
             <TableBody>
               {students.data.map((student) => (
-                <TableRow key={student.id}>
-                  <TableCell className="font-medium whitespace-nowrap">{student.name}</TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{student.class_name ?? "—"}</TableCell>
-                  <TableCell className="whitespace-nowrap">{PLAN_LABEL[student.plan]}</TableCell>
-                  <TableCell className="whitespace-nowrap text-muted-foreground">
-                    {student.schedules.filter((schedule) => schedule.is_active).map(scheduleLabel).join("、") || "—"}
-                  </TableCell>
-                  <TableCell className="text-right font-display text-lg font-semibold">{student.balance}</TableCell>
-                  <TableCell className="text-right">{student.used_classes}</TableCell>
-                  <TableCell>{student.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}</TableCell>
-                  <TableCell className="text-right">
-                    <Button asChild variant="outline" size="sm">
-                      <Link to="/admin/students/$studentId" params={{ studentId: student.id }}>
-                        管理
-                      </Link>
-                    </Button>
-                  </TableCell>
-                </TableRow>
+                <StudentRow key={student.id} student={student} />
               ))}
             </TableBody>
           </Table>
@@ -83,5 +67,51 @@ function StudentsPage() {
       )}
       <StudentFormDialog open={creating} onClose={() => setCreating(false)} />
     </>
+  );
+}
+
+/**
+ * One row of the student list. The 剩餘堂數 / 已使用 columns count the current billing period's
+ * sessions (monthly: the single 29th–28th period containing today; quarterly: the whole quarter),
+ * exactly like the student detail page, so the two pages never disagree. While the sessions load a
+ * dash is shown; a failed load falls back to the stored global counters.
+ */
+function StudentRow({
+  student,
+}: {
+  student: {
+    id: string;
+    name: string;
+    class_name: string | null;
+    plan: BillingPlan;
+    balance: number;
+    used_classes: number;
+    is_active: boolean;
+    schedules: { weekday: number; start_time: string; is_active: boolean }[];
+  };
+}) {
+  const bounds = periodBounds(student.plan);
+  const { counts, isError } = usePeriodCounts(student.id, student.plan, bounds);
+  const remaining = isError ? student.balance : (counts?.remaining ?? null);
+  const used = isError ? student.used_classes : (counts?.used ?? null);
+  return (
+    <TableRow>
+      <TableCell className="font-medium whitespace-nowrap">{student.name}</TableCell>
+      <TableCell className="whitespace-nowrap text-muted-foreground">{student.class_name ?? "—"}</TableCell>
+      <TableCell className="whitespace-nowrap">{PLAN_LABEL[student.plan]}</TableCell>
+      <TableCell className="whitespace-nowrap text-muted-foreground">
+        {student.schedules.filter((schedule) => schedule.is_active).map(scheduleLabel).join("、") || "—"}
+      </TableCell>
+      <TableCell className="text-right font-display text-lg font-semibold">{remaining ?? "–"}</TableCell>
+      <TableCell className="text-right">{used ?? "–"}</TableCell>
+      <TableCell>{student.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}</TableCell>
+      <TableCell className="text-right">
+        <Button asChild variant="outline" size="sm">
+          <Link to="/admin/students/$studentId" params={{ studentId: student.id }}>
+            管理
+          </Link>
+        </Button>
+      </TableCell>
+    </TableRow>
   );
 }

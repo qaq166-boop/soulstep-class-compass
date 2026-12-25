@@ -178,4 +178,45 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       periodBoundsForMonth("monthly", "2027-03"),
     );
   });
+
+  it("學生列表：同一天，月費和季費學生各自的本期堂數，和學生頁算出來的一樣", async () => {
+    // 2027-01-15 當天：月費學生的本期是 12/29–1/28，季費學生的本季是 12/29–3/28。
+    // 列表每列用自己的方案算本期，所以兩列的期不同、總數不同，但都和學生頁一致。
+    const monthlyBounds = periodBounds("monthly", "2027-01-15");
+    const quarterlyBounds = periodBounds("quarterly", "2027-01-15");
+    expect(monthlyBounds).toEqual({ start: "2026-12-29", end: "2027-01-28" });
+    expect(quarterlyBounds).toEqual({ start: "2026-12-29", end: "2027-03-28" });
+
+    await db.query("UPDATE public.students SET plan='quarterly' WHERE id=$1", [b1]);
+    await seedSession("2027-01-02", "attended");
+    await seedSession("2027-01-09", "makeup_completed");
+    await seedSession("2027-01-02", "attended", b1);
+    await seedSession("2027-01-09", "makeup_completed", b1);
+
+    const monthlyCounts = periodClassCounts(
+      "monthly",
+      await sessionsInRange(a1, monthlyBounds.start, monthlyBounds.end),
+      monthlyBounds,
+    );
+    const quarterlyCounts = periodClassCounts(
+      "quarterly",
+      await sessionsInRange(b1, quarterlyBounds.start, quarterlyBounds.end),
+      quarterlyBounds,
+    );
+    // 月費 1 月：2 用 2 剩；季費本季：2 用 10 剩。列表和學生頁顯示這兩個數字才算對上。
+    expect(monthlyCounts).toEqual({
+      start: "2026-12-29",
+      end: "2027-01-28",
+      total: 4,
+      used: 2,
+      remaining: 2,
+    });
+    expect(quarterlyCounts).toEqual({
+      start: "2026-12-29",
+      end: "2027-03-28",
+      total: 12,
+      used: 2,
+      remaining: 10,
+    });
+  });
 });
