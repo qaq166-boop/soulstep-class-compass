@@ -8,6 +8,7 @@ import { PageHeader, TableCard } from "@/components/admin-shell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { Pill } from "@/components/status-badge";
 import { StudentFormDialog } from "@/components/student-form-dialog";
+import { scheduleLabel } from "@/lib/class-calendar";
 import { studentsQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/admin/students/")({
@@ -22,7 +23,7 @@ function StudentsPage() {
     <>
       <PageHeader
         title="學生與堂數"
-        description="新增學生、綁定家長手機並登記堂數。"
+        description="新增學生、綁定聯絡手機並登記堂數。"
         action={
           <Button onClick={() => setCreating(true)}>
             <Plus aria-hidden />
@@ -47,6 +48,7 @@ function StudentsPage() {
               <TableRow>
                 <TableHead>姓名</TableHead>
                 <TableHead>班級</TableHead>
+                <TableHead>固定上課時間</TableHead>
                 <TableHead className="text-right">剩餘堂數</TableHead>
                 <TableHead className="text-right">已使用</TableHead>
                 <TableHead>狀態</TableHead>
@@ -58,6 +60,9 @@ function StudentsPage() {
                 <TableRow key={student.id}>
                   <TableCell className="font-medium whitespace-nowrap">{student.name}</TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{student.class_name ?? "—"}</TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
+                    {student.schedules.filter((schedule) => schedule.is_active).map(scheduleLabel).join("、") || "—"}
+                  </TableCell>
                   <TableCell className="text-right font-display text-lg font-semibold">{student.balance}</TableCell>
                   <TableCell className="text-right">{student.used_classes}</TableCell>
                   <TableCell>{student.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}</TableCell>

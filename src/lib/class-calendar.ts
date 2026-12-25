@@ -1,0 +1,70 @@
+import type { Database } from "@/integrations/supabase/types";
+
+export type SessionStatus = Database["public"]["Enums"]["class_session_status"];
+
+export const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"] as const;
+
+export const SESSION_STATUS_LABEL: Record<SessionStatus, string> = {
+  scheduled: "已排課",
+  leave_requested: "已請假",
+  leave_approved: "已請假",
+  attended: "到課",
+  absent: "未到",
+  cancelled: "已取消",
+  makeup_completed: "已補課",
+};
+
+export const LEAVE_REASONS = ["生病", "學校活動", "家庭因素", "其他"] as const;
+/** Leave closes this long before the class starts; the database enforces the same rule. */
+export const LEAVE_CUTOFF_HOURS = 2;
+
+export const isLeave = (status: SessionStatus) => status === "leave_requested" || status === "leave_approved";
+
+/** "2026-12" for the month that is current in Taipei. */
+export function currentMonthInTaipei(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now).slice(0, 7);
+}
+
+export function shiftMonth(month: string, delta: number): string {
+  const [y = 0, m = 1] = month.split("-").map(Number);
+  const index = y * 12 + (m - 1) + delta;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+export function monthBounds(month: string): { first: string; last: string } {
+  const [y = 0, m = 1] = month.split("-").map(Number);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { first: `${month}-01`, last: `${month}-${String(days).padStart(2, "0")}` };
+}
+
+export function monthLabel(month: string): string {
+  const [y = 0, m = 1] = month.split("-").map(Number);
+  return `${y} 年 ${m} 月`;
+}
+
+/** Weeks (Sunday first) of the month; cells outside the month are null. */
+export function monthGrid(month: string): (string | null)[][] {
+  const [y = 0, m = 1] = month.split("-").map(Number);
+  const offset = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const cells: (string | null)[] = Array.from({ length: offset }, () => null);
+  for (let day = 1; day <= days; day++) cells.push(`${month}-${String(day).padStart(2, "0")}`);
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+/** The class start as an instant; class times are Taipei wall-clock times (UTC+8, no DST). */
+export function classStart(session: { class_date: string; start_time: string }): Date {
+  return new Date(`${session.class_date}T${session.start_time.slice(0, 8).padEnd(8, ":00")}+08:00`);
+}
+
+/** Whether leave can still be requested or withdrawn. */
+export function beforeLeaveCutoff(session: { class_date: string; start_time: string }, now: Date = new Date()): boolean {
+  return classStart(session).getTime() - LEAVE_CUTOFF_HOURS * 3_600_000 > now.getTime();
+}
+
+export function scheduleLabel(schedule: { weekday: number; start_time: string }): string {
+  return `每週${WEEKDAY_NAMES[schedule.weekday] ?? "?"} ${schedule.start_time.slice(0, 5)}`;
+}

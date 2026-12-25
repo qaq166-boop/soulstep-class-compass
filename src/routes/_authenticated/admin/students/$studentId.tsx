@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { TableCard } from "@/components/admin-shell";
+import { MonthSessions, ScheduleSettings } from "@/components/class-sessions-admin";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/states";
 import { Pill } from "@/components/status-badge";
@@ -25,6 +26,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/admin/students/$studentId")({
   component: StudentDetailPage,
 });
+
+/** 成年學員自己登入時選「本人」。 */
+const RELATIONSHIPS: string[] = ["本人", "媽媽", "爸爸", "其他"];
 
 type TxnType = "add" | "regular_deduction" | "manual_adjustment";
 
@@ -150,23 +154,23 @@ function ParentLinks({ studentId }: { studentId: string }) {
     },
   });
 
-  const add = useAction(addParentLink, "已綁定家長手機", () => {
+  const add = useAction(addParentLink, "已綁定聯絡手機", () => {
     setPhone("");
     setRelationship("");
   });
-  const update = useAction(updateParentLink, "已更新家長登記", () => {
+  const update = useAction(updateParentLink, "已更新聯絡人登記", () => {
     setEditingLink(null);
     setPhone("");
     setRelationship("");
   });
-  const suspend = useAction(setParentAccess, "已更新家長帳號存取狀態", () => setDialog(null));
+  const suspend = useAction(setParentAccess, "已更新帳號存取狀態", () => setDialog(null));
   const remove = useAction(removeParentLink, "已解除綁定", () => setDialog(null));
 
   return (
     <section className="space-y-3">
-      <h2 className="font-display text-xl font-semibold">家長綁定</h2>
+      <h2 className="font-display text-xl font-semibold">聯絡人綁定</h2>
       <p className="text-sm text-muted-foreground">
-        請先登記家長手機；首次註冊時需輸入老師提供的一次性邀請碼並設定密碼。完成後即可使用手機號碼與密碼登入。同一支手機可登記多位孩子；換號須先人工核對，不能以新號碼接管原帳號。
+        請先登記聯絡手機；首次註冊時需輸入老師提供的一次性邀請碼並設定密碼。完成後即可使用手機號碼與密碼登入。同一支手機可登記多位孩子；換號須先人工核對，不能以新號碼接管原帳號。
       </p>
 
       {links.isPending ? (
@@ -174,7 +178,7 @@ function ParentLinks({ studentId }: { studentId: string }) {
       ) : links.isError ? (
         <ErrorState onRetry={() => void links.refetch()} />
       ) : links.data.length === 0 ? (
-        <EmptyState title="尚未綁定家長手機" hint="綁定後家長才能在自己的帳號看到這位學生。" />
+        <EmptyState title="尚未綁定聯絡手機" hint="綁定後家長／學員才能在自己的帳號看到這位學生。" />
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
           {links.data.map((link) => (
@@ -231,8 +235,8 @@ function ParentLinks({ studentId }: { studentId: string }) {
                         setDialog({
                           title: suspended ? "恢復帳號存取？" : "暫停帳號存取？",
                           description: suspended
-                            ? "請先人工核對原家長身分；此操作不會更改手機、密碼或孩子綁定。"
-                            : "此家長將無法存取所有已綁定孩子。原帳號與紀錄保留，適用於門號遺失或復原調查。",
+                            ? "請先人工核對原聯絡人身分；此操作不會更改手機、密碼或孩子綁定。"
+                            : "此聯絡人將無法存取所有已綁定孩子。原帳號與紀錄保留，適用於門號遺失或復原調查。",
                           confirmLabel: suspended ? "已核對身分，恢復存取" : "暫停存取",
                           hideNote: true,
                           onConfirm: () => suspend.mutate({ userId: link.parent_user_id!, suspended: !suspended }),
@@ -286,7 +290,7 @@ function ParentLinks({ studentId }: { studentId: string }) {
                     複製邀請碼
                   </Button>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    邀請碼只會在產生時顯示，請立即複製並透過 LINE 傳給家長。重新整理頁面後不會再次顯示。
+                    邀請碼只會在產生時顯示，請立即複製並透過 LINE 傳給家長／學員。重新整理頁面後不會再次顯示。
                   </p>
                 </div>
               )}
@@ -310,7 +314,7 @@ function ParentLinks({ studentId }: { studentId: string }) {
         }}
       >
         <div>
-          <Label htmlFor="link-phone">家長手機號碼</Label>
+          <Label htmlFor="link-phone">聯絡手機號碼</Label>
           <Input
             id="link-phone"
             className="mt-1.5"
@@ -324,14 +328,19 @@ function ParentLinks({ studentId }: { studentId: string }) {
         </div>
         <div>
           <Label htmlFor="link-relationship">稱謂（選填）</Label>
-          <Input
-            id="link-relationship"
-            className="mt-1.5"
-            placeholder="例如：媽媽"
-            value={relationship}
-            maxLength={30}
-            onChange={(e) => setRelationship(e.target.value)}
-          />
+          <Select value={relationship === "" ? "none" : relationship} onValueChange={(value) => setRelationship(value === "none" ? "" : value)}>
+            <SelectTrigger id="link-relationship" className="mt-1.5">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">未填</SelectItem>
+              {[...RELATIONSHIPS, ...(relationship !== "" && !RELATIONSHIPS.includes(relationship) ? [relationship] : [])].map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex gap-2">
           <Button type="submit" disabled={add.isPending || update.isPending}>
@@ -451,6 +460,9 @@ function StudentDetailPage() {
       </section>
 
       <ParentLinks studentId={studentId} />
+
+      <ScheduleSettings studentId={studentId} />
+      <MonthSessions studentId={studentId} />
 
       <section className="space-y-3">
         <h2 className="font-display text-xl font-semibold">堂數異動紀錄</h2>

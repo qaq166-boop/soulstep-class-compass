@@ -44,7 +44,7 @@ function DashboardPage() {
       <PageHeader title="總覽" description="學生人數、待處理的補課申請與近期補課時段。" />
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="啟用中學生" value={activeStudents} hint="不含已停用的學生" />
-        <Stat label="待審核申請" value={pendingBookings} hint="家長已送出、等待老師處理" />
+        <Stat label="待審核申請" value={pendingBookings} hint="家長／學員已送出、等待老師處理" />
         <Stat label="近期補課時段" value={upcomingSlots.length} hint="今天起最近的時段（最多顯示 6 筆）" />
       </div>
 
@@ -57,7 +57,7 @@ function DashboardPage() {
             </Button>
           </div>
           {pending.data.length === 0 ? (
-            <EmptyState title="沒有待審核的申請" hint="家長送出補課申請後會出現在這裡。" />
+            <EmptyState title="沒有待審核的申請" hint="家長／學員送出補課申請後會出現在這裡。" />
           ) : (
             <ul className="divide-y divide-border rounded-xl border border-border bg-card">
               {pending.data.slice(0, 6).map((booking) => (
@@ -79,7 +79,7 @@ function DashboardPage() {
             </Button>
           </div>
           {upcomingSlots.length === 0 ? (
-            <EmptyState title="尚未建立補課時段" hint="建立時段後，家長才能送出補課申請。" />
+            <EmptyState title="尚未建立補課時段" hint="建立時段後，家長／學員才能送出補課申請。" />
           ) : (
             <ul className="divide-y divide-border rounded-xl border border-border bg-card">
               {upcomingSlots.map((slot) => (

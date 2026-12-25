@@ -1,12 +1,13 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { monthBounds } from "./class-calendar";
 import { todayInTaipei } from "./format";
 
 type BookingStatus = Database["public"]["Enums"]["booking_status"];
 
 const BOOKING_SELECT =
-  "id, status, parent_note, admin_note, created_at, student_id, slot_id, student:students(id, name, class_name), slot:makeup_slots(id, slot_date, start_time, end_time, location), attendance:attendance_records(status)" as const;
+  "id, status, parent_note, admin_note, created_at, student_id, slot_id, makeup_for_session_id, makeup_for:class_sessions!makeup_bookings_makeup_for_session_id_fkey(class_date), student:students(id, name, class_name), slot:makeup_slots(id, slot_date, start_time, end_time, location), attendance:attendance_records(status)" as const;
 
 // Row-level security decides what comes back: a parent gets only linked children, an admin gets everything.
 export const studentsQuery = () =>
@@ -15,7 +16,7 @@ export const studentsQuery = () =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("students")
-        .select("id, name, class_name, is_active, balance, used_classes, created_at")
+        .select("id, name, class_name, is_active, balance, used_classes, created_at, schedules:student_class_schedules(weekday, start_time, is_active)")
         .order("is_active", { ascending: false })
         .order("name");
       if (error) throw error;
@@ -160,3 +161,85 @@ export const parentAccessQuery = (userIds: string[]) => queryOptions({
     return data;
   },
 });
+
+const SESSION_SELECT =
+  "id, student_id, class_date, start_time, end_time, location, status, leave_reason, attendance_note, booking_id" as const;
+
+export const schedulesQuery = (studentId: string) =>
+  queryOptions({
+    queryKey: ["schedules", studentId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("student_class_schedules")
+        .select("id, weekday, start_time, end_time, location, effective_from, effective_to, is_active")
+        .eq("student_id", studentId)
+        .order("is_active", { ascending: false })
+        .order("weekday")
+        .order("start_time");
+      if (error) throw error;
+      return data;
+    },
+  });
+
+/**
+ * One student's classes in a month ("2026-12"). With autoGenerate, a month that has no classes yet is
+ * generated once from the fixed schedule; the database decides whether the caller may do that.
+ */
+export const sessionsQuery = (studentId: string, month: string, autoGenerate = false) =>
+  queryOptions({
+    queryKey: ["sessions", studentId, month],
+    queryFn: async () => {
+      const { first, last } = monthBounds(month);
+      const load = () =>
+        supabase
+          .from("class_sessions")
+          .select(SESSION_SELECT)
+          .eq("student_id", studentId)
+          .gte("class_date", first)
+          .lte("class_date", last)
+          .order("class_date");
+      let result = await load();
+      if (result.error) throw result.error;
+      if (autoGenerate && result.data.length === 0) {
+        const generated = await supabase.rpc("generate_class_sessions", { p_student: studentId, p_month: first });
+        if (!generated.error && (generated.data ?? 0) > 0) {
+          result = await load();
+          if (result.error) throw result.error;
+        }
+      }
+      return result.data;
+    },
+  });
+
+/** Classes on leave, the ones a makeup booking can be made for. */
+export const leaveSessionsQuery = (studentId: string) =>
+  queryOptions({
+    queryKey: ["sessions", studentId, "leave"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("class_sessions")
+        .select(SESSION_SELECT)
+        .eq("student_id", studentId)
+        .in("status", ["leave_requested", "leave_approved"])
+        .order("class_date", { ascending: false })
+        .limit(30);
+      if (error) throw error;
+      return data;
+    },
+  });
+
+export const sessionsByDateQuery = (date: string) =>
+  queryOptions({
+    queryKey: ["sessions", "date", date],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("class_sessions")
+        .select(`${SESSION_SELECT}, student:students(id, name)`)
+        .eq("class_date", date)
+        .order("start_time")
+        .order("id")
+        .limit(300);
+      if (error) throw error;
+      return data;
+    },
+  });

@@ -7,10 +7,10 @@ export const Route = createFileRoute("/demo")({
   head: () => ({
     meta: [
       { title: "示範畫面｜靈魂所在家長補課管理" },
-      { name: "description", content: "以虛構的示範資料預覽家長登入後看到的畫面。" },
+      { name: "description", content: "以虛構的示範資料預覽家長／學員登入後看到的畫面。" },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "示範畫面｜靈魂所在家長補課管理" },
-      { property: "og:description", content: "以虛構的示範資料預覽家長畫面。" },
+      { property: "og:description", content: "以虛構的示範資料預覽家長／學員畫面。" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

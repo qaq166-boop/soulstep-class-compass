@@ -90,7 +90,7 @@ function SlotDialog({ open, slot, onClose }: { open: boolean; slot: Slot | null;
         >
           <DialogHeader>
             <DialogTitle>{slot ? "編輯補課時段" : "建立補課時段"}</DialogTitle>
-            <DialogDescription>開放預約的時段會顯示給已綁定孩子的家長。</DialogDescription>
+            <DialogDescription>開放預約的時段會顯示給已綁定孩子的家長／學員。</DialogDescription>
           </DialogHeader>
           <div className="my-4 space-y-4">
             <div>
@@ -128,7 +128,7 @@ function SlotDialog({ open, slot, onClose }: { open: boolean; slot: Slot | null;
               <Input id="slot-location" className="mt-1.5" value={location} maxLength={100} onChange={(e) => setLocation(e.target.value)} />
             </div>
             <div>
-              <Label htmlFor="slot-note">備註（選填，家長看得到）</Label>
+              <Label htmlFor="slot-note">備註（選填，家長／學員看得到）</Label>
               <Textarea id="slot-note" className="mt-1.5" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
             </div>
             <div>
@@ -170,7 +170,7 @@ function SlotsPage() {
     <>
       <PageHeader
         title="補課時段"
-        description="建立與管理家長可以預約的補課時段。"
+        description="建立與管理家長／學員可以預約的補課時段。"
         action={
           <Button onClick={() => setDialog({ slot: null })}>
             <Plus aria-hidden />
@@ -185,7 +185,7 @@ function SlotsPage() {
       ) : slots.data.length === 0 ? (
         <EmptyState
           title="尚未建立補課時段"
-          hint="建立時段後，家長就能在「預約補課」看到並送出申請。"
+          hint="建立時段後，家長／學員就能在「預約補課」看到並送出申請。"
           action={<Button onClick={() => setDialog({ slot: null })}>建立第一個時段</Button>}
         />
       ) : (

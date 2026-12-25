@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
 import { completeBooking, recordAttendance, reviewBooking } from "@/lib/admin.functions";
-import { BOOKING_STATUS_LABEL, formatSlot } from "@/lib/format";
+import { BOOKING_STATUS_LABEL, formatSlot, formatSlotDate } from "@/lib/format";
 import { bookingsQuery, settingsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +37,7 @@ function BookingsPage() {
 
   return (
     <>
-      <PageHeader title="預約審核" description="審核家長的補課申請，並在補課當天登記到課與完成。" />
+      <PageHeader title="預約審核" description="審核家長／學員的補課申請，並在補課當天登記到課與完成。" />
       <div className="mb-4 flex gap-1 overflow-x-auto pb-1" role="tablist" aria-label="依狀態篩選">
         {FILTERS.map((value) => (
           <button
@@ -88,6 +88,9 @@ function BookingsPage() {
                     <TableCell className="whitespace-nowrap">
                       <p>{booking.slot ? formatSlot(booking.slot) : "—"}</p>
                       <p className="text-xs text-muted-foreground">{booking.slot?.location ?? ""}</p>
+                      {booking.makeup_for ? (
+                        <p className="text-xs text-muted-foreground">補 {formatSlotDate(booking.makeup_for.class_date)} 請假的課</p>
+                      ) : null}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col items-start gap-1">
@@ -98,7 +101,7 @@ function BookingsPage() {
                       </div>
                     </TableCell>
                     <TableCell className="min-w-40 text-sm text-muted-foreground">
-                      {booking.parent_note ? <p>家長：{booking.parent_note}</p> : null}
+                      {booking.parent_note ? <p>聯絡人：{booking.parent_note}</p> : null}
                       {booking.admin_note ? <p>老師：{booking.admin_note}</p> : null}
                       {!booking.parent_note && !booking.admin_note ? "—" : null}
                     </TableCell>
@@ -113,7 +116,7 @@ function BookingsPage() {
                                   title: "核准這筆申請？",
                                   description: `${who}。核准不會扣堂，補課完成時才會扣除。`,
                                   confirmLabel: "核准",
-                                  noteLabel: "給家長的回覆",
+                                  noteLabel: "給家長／學員的回覆",
                                   onConfirm: (note) => review.mutate({ id: booking.id, action: "approve", note }),
                                 })
                               }
@@ -128,7 +131,7 @@ function BookingsPage() {
                                   title: "拒絕這筆申請？",
                                   description: `${who}。拒絕後名額會釋出，不會扣堂。`,
                                   confirmLabel: "拒絕申請",
-                                  noteLabel: "給家長的回覆",
+                                  noteLabel: "給家長／學員的回覆",
                                   destructive: true,
                                   onConfirm: (note) => review.mutate({ id: booking.id, action: "reject", note }),
                                 })

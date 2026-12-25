@@ -72,7 +72,7 @@ export function StudentFormDialog({
               <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
                 <div>
                   <Label htmlFor="student-active">啟用中</Label>
-                  <p className="text-xs text-muted-foreground">停用後家長無法為這位學生預約，紀錄仍會保留。</p>
+                  <p className="text-xs text-muted-foreground">停用後家長／學員無法為這位學生預約，紀錄仍會保留。</p>
                 </div>
                 <Switch id="student-active" checked={isActive} onCheckedChange={setIsActive} />
               </div>

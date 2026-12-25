@@ -1,0 +1,414 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableCard } from "@/components/admin-shell";
+import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
+import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/states";
+import { Pill } from "@/components/status-badge";
+import { useAction } from "@/hooks/use-action";
+import {
+  cancelClassSession,
+  generateSessions,
+  markClassAttendance,
+  rescheduleClassSession,
+  restoreClassSession,
+  saveSchedule,
+  setScheduleActive,
+} from "@/lib/admin.functions";
+import {
+  currentMonthInTaipei,
+  isLeave,
+  monthLabel,
+  SESSION_STATUS_LABEL,
+  shiftMonth,
+  WEEKDAY_NAMES,
+  type SessionStatus,
+} from "@/lib/class-calendar";
+import { formatSlotDate, hm, todayInTaipei } from "@/lib/format";
+import { schedulesQuery, sessionsQuery } from "@/lib/queries";
+
+export type AdminSession = {
+  id: string;
+  class_date: string;
+  start_time: string;
+  end_time: string;
+  location: string | null;
+  status: SessionStatus;
+  leave_reason: string | null;
+  attendance_note: string | null;
+  student?: { id: string; name: string } | null;
+};
+
+const STATUS_TONE: Record<SessionStatus, "success" | "warning" | "muted" | "brand"> = {
+  scheduled: "success",
+  leave_requested: "brand",
+  leave_approved: "brand",
+  attended: "muted",
+  absent: "warning",
+  cancelled: "muted",
+  makeup_completed: "muted",
+};
+
+export function ScheduleSettings({ studentId }: { studentId: string }) {
+  const schedules = useQuery(schedulesQuery(studentId));
+  const [weekday, setWeekday] = useState("6");
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
+  const [location, setLocation] = useState("");
+  const [effectiveFrom, setEffectiveFrom] = useState(todayInTaipei);
+  const [error, setError] = useState<string>();
+  const add = useAction(saveSchedule, "已新增固定上課時間", () => {
+    setStartTime("");
+    setEndTime("");
+    setLocation("");
+  });
+  const toggle = useAction(setScheduleActive, "已更新固定上課時間");
+
+  return (
+    <section className="space-y-3">
+      <h2 className="font-display text-xl font-semibold">固定上課時間</h2>
+      <p className="text-sm text-muted-foreground">
+        每月課表依這裡的設定產生，每組固定時間取當月前四個上課日。修改不會改動已經產生的課；換時段時請停用舊的、新增一組，並把生效日設為下個月 1 日。
+      </p>
+      {schedules.isPending ? (
+        <LoadingRows rows={1} />
+      ) : schedules.isError ? (
+        <ErrorState onRetry={() => void schedules.refetch()} />
+      ) : schedules.data.length === 0 ? (
+        <EmptyState title="尚未設定固定上課時間" hint="設定後才能產生每月課表。" />
+      ) : (
+        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          {schedules.data.map((schedule) => (
+            <li key={schedule.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <p className="flex flex-wrap items-center gap-2 font-medium">
+                  每週{WEEKDAY_NAMES[schedule.weekday] ?? "?"} {hm(schedule.start_time)}–{hm(schedule.end_time)}
+                  {schedule.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {schedule.location ?? "未填地點"}・{formatSlotDate(schedule.effective_from)} 起生效
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={toggle.isPending}
+                onClick={() => toggle.mutate({ id: schedule.id, isActive: !schedule.is_active })}
+              >
+                {schedule.is_active ? "停用" : "重新啟用"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form
+        noValidate
+        className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-[8rem_repeat(4,minmax(0,1fr))_auto] lg:items-end"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!startTime || !endTime) return setError("請填寫開始與結束時間");
+          if (endTime <= startTime) return setError("結束時間必須晚於開始時間");
+          if (!effectiveFrom) return setError("請填寫生效日");
+          setError(undefined);
+          add.mutate({ studentId, weekday: Number(weekday), startTime, endTime, location: location.trim(), effectiveFrom });
+        }}
+      >
+        <div>
+          <Label htmlFor="schedule-weekday">星期</Label>
+          <Select value={weekday} onValueChange={setWeekday}>
+            <SelectTrigger id="schedule-weekday" className="mt-1.5">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {WEEKDAY_NAMES.map((name, index) => (
+                <SelectItem key={name} value={String(index)}>
+                  週{name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <Label htmlFor="schedule-start">開始時間</Label>
+          <Input id="schedule-start" className="mt-1.5" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="schedule-end">結束時間</Label>
+          <Input id="schedule-end" className="mt-1.5" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="schedule-location">地點（選填）</Label>
+          <Input id="schedule-location" className="mt-1.5" value={location} maxLength={100} onChange={(e) => setLocation(e.target.value)} />
+        </div>
+        <div>
+          <Label htmlFor="schedule-from">生效日</Label>
+          <Input id="schedule-from" className="mt-1.5" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+        </div>
+        <Button type="submit" disabled={add.isPending}>
+          {add.isPending ? "儲存中…" : "新增固定時間"}
+        </Button>
+        <div className="sm:col-span-2 lg:col-span-6">
+          <FieldError message={error} />
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function RescheduleDialog({ session, onClose }: { session: AdminSession | null; onClose: () => void }) {
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
+  const [location, setLocation] = useState("");
+  const [error, setError] = useState<string>();
+  const save = useAction(rescheduleClassSession, "已調整這堂課的時間", onClose);
+
+  useEffect(() => {
+    if (!session) return;
+    setStartTime(hm(session.start_time));
+    setEndTime(hm(session.end_time));
+    setLocation(session.location ?? "");
+    setError(undefined);
+  }, [session]);
+
+  return (
+    <Dialog open={session !== null} onOpenChange={(next) => !next && !save.isPending && onClose()}>
+      <DialogContent className="max-w-md">
+        {session ? (
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!startTime || !endTime || endTime <= startTime) return setError("結束時間必須晚於開始時間");
+              setError(undefined);
+              save.mutate({ id: session.id, startTime, endTime, location: location.trim() });
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>調整單堂時間</DialogTitle>
+              <DialogDescription>{formatSlotDate(session.class_date)}。只改這一堂，不影響固定上課時間與其他堂。</DialogDescription>
+            </DialogHeader>
+            <div className="my-4 grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="session-start">開始時間</Label>
+                <Input id="session-start" className="mt-1.5" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+              </div>
+              <div>
+                <Label htmlFor="session-end">結束時間</Label>
+                <Input id="session-end" className="mt-1.5" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+              </div>
+              <div className="col-span-2">
+                <Label htmlFor="session-location">地點（選填）</Label>
+                <Input id="session-location" className="mt-1.5" value={location} maxLength={100} onChange={(e) => setLocation(e.target.value)} />
+                <FieldError message={error} />
+              </div>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button type="button" variant="outline" onClick={onClose} disabled={save.isPending}>
+                返回
+              </Button>
+              <Button type="submit" disabled={save.isPending}>
+                {save.isPending ? "儲存中…" : "儲存"}
+              </Button>
+            </DialogFooter>
+          </form>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Class rows with roll call and single-class changes; every action is checked again on the server. */
+export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
+  const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
+  const [rescheduling, setRescheduling] = useState<AdminSession | null>(null);
+  const close = () => setDialog(null);
+  const mark = useAction(markClassAttendance, "已登記點名", close);
+  const cancel = useAction(cancelClassSession, "已取消這堂課", close);
+  const restore = useAction(restoreClassSession, "已恢復為排課", close);
+  const today = todayInTaipei();
+  const showStudent = sessions.some((session) => session.student);
+
+  return (
+    <>
+      <TableCard>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {showStudent ? <TableHead>學生</TableHead> : null}
+              <TableHead>日期</TableHead>
+              <TableHead>時間／地點</TableHead>
+              <TableHead>狀態</TableHead>
+              <TableHead>備註</TableHead>
+              <TableHead className="text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sessions.map((session) => {
+              const label = `${session.student?.name ?? ""} ${formatSlotDate(session.class_date)}`.trim();
+              const open = session.status === "scheduled" || isLeave(session.status);
+              const due = session.class_date <= today;
+              return (
+                <TableRow key={session.id}>
+                  {showStudent ? <TableCell className="font-medium whitespace-nowrap">{session.student?.name ?? "—"}</TableCell> : null}
+                  <TableCell className="whitespace-nowrap">{formatSlotDate(session.class_date)}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <p>
+                      {hm(session.start_time)}–{hm(session.end_time)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{session.location ?? ""}</p>
+                  </TableCell>
+                  <TableCell>
+                    <Pill tone={STATUS_TONE[session.status]}>{SESSION_STATUS_LABEL[session.status]}</Pill>
+                  </TableCell>
+                  <TableCell className="min-w-32 text-sm text-muted-foreground">
+                    {session.leave_reason ? <p>請假原因：{session.leave_reason}</p> : null}
+                    {session.attendance_note ? <p>老師：{session.attendance_note}</p> : null}
+                    {!session.leave_reason && !session.attendance_note ? "—" : null}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {due && (session.status === "scheduled" || session.status === "absent") ? (
+                        <Button
+                          size="sm"
+                          onClick={() =>
+                            setDialog({
+                              title: "登記到課？",
+                              description: `${label}。到課會扣 1 堂，並寫入堂數異動紀錄。`,
+                              confirmLabel: "到課，扣 1 堂",
+                              onConfirm: (note) => mark.mutate({ id: session.id, status: "attended", note }),
+                            })
+                          }
+                        >
+                          到課
+                        </Button>
+                      ) : null}
+                      {due && session.status === "scheduled" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setDialog({
+                              title: "登記未到？",
+                              description: `${label}。未到只留紀錄，不扣堂。`,
+                              confirmLabel: "登記未到",
+                              onConfirm: (note) => mark.mutate({ id: session.id, status: "absent", note }),
+                            })
+                          }
+                        >
+                          未到
+                        </Button>
+                      ) : null}
+                      {open ? (
+                        <>
+                          <Button size="sm" variant="outline" onClick={() => setRescheduling(session)}>
+                            調整時間
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setDialog({
+                                title: "取消這堂課？",
+                                description: `${label}。適用於國定假日或教室停課，取消的課不扣堂。`,
+                                confirmLabel: "取消這堂課",
+                                noteLabel: "取消原因",
+                                destructive: true,
+                                onConfirm: (note) => cancel.mutate({ id: session.id, note }),
+                              })
+                            }
+                          >
+                            取消
+                          </Button>
+                        </>
+                      ) : null}
+                      {session.status === "cancelled" || session.status === "absent" || isLeave(session.status) ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setDialog({
+                              title: "恢復為排課？",
+                              description: `${label} 會回到「已排課」，原本的請假或取消註記會清除。`,
+                              confirmLabel: "恢復為排課",
+                              hideNote: true,
+                              onConfirm: () => restore.mutate({ id: session.id }),
+                            })
+                          }
+                        >
+                          恢復
+                        </Button>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableCard>
+      <NoteDialog config={dialog} pending={mark.isPending || cancel.isPending || restore.isPending} onClose={close} />
+      <RescheduleDialog session={rescheduling} onClose={() => setRescheduling(null)} />
+    </>
+  );
+}
+
+export function MonthSessions({ studentId }: { studentId: string }) {
+  const [month, setMonth] = useState(currentMonthInTaipei);
+  const sessions = useQuery(sessionsQuery(studentId, month));
+  const queryClient = useQueryClient();
+  const generateCall = useServerFn(generateSessions);
+  const generate = useMutation({
+    mutationFn: async () => {
+      const result = await generateCall({ data: { studentId, month } });
+      if (!result.ok) throw new Error(result.error);
+      return result.count;
+    },
+    onSuccess: async (count) => {
+      if (count > 0) toast.success(`已產生 ${count} 堂課`);
+      else toast.info("沒有新的課需要產生：課表已存在，或固定上課時間在這個月沒有符合的日期");
+      await queryClient.invalidateQueries();
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "課表產生失敗"),
+  });
+  const isCurrent = month === currentMonthInTaipei();
+
+  return (
+    <section className="space-y-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+        <h2 className="font-display text-xl font-semibold">{isCurrent ? "本月課表" : "課表"}</h2>
+        <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
+          {generate.isPending ? "產生中…" : isCurrent ? "產生本月課表" : "產生這個月課表"}
+        </Button>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button variant="outline" size="icon" aria-label="上個月" onClick={() => setMonth((value) => shiftMonth(value, -1))}>
+          <ChevronLeft aria-hidden />
+        </Button>
+        <p className="min-w-28 text-center font-medium" aria-live="polite">
+          {monthLabel(month)}
+        </p>
+        <Button variant="outline" size="icon" aria-label="下個月" onClick={() => setMonth((value) => shiftMonth(value, 1))}>
+          <ChevronRight aria-hidden />
+        </Button>
+      </div>
+      {sessions.isPending ? (
+        <LoadingRows rows={2} />
+      ) : sessions.isError ? (
+        <ErrorState onRetry={() => void sessions.refetch()} />
+      ) : sessions.data.length === 0 ? (
+        <EmptyState title="這個月還沒有課表" hint="設定固定上課時間後，按「產生課表」建立這個月的課。已存在的課不會重複產生。" />
+      ) : (
+        <SessionTable sessions={sessions.data} />
+      )}
+    </section>
+  );
+}

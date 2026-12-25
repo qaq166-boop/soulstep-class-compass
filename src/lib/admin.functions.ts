@@ -83,7 +83,7 @@ export const createParentInvitation = createServerFn({ method: "POST" })
       console.error("[parent-invitation]", error.message);
       return {
         ok: false as const,
-        error: "邀請碼產生失敗，請確認家長手機已登記且尚未綁定帳號",
+        error: "邀請碼產生失敗，請確認聯絡手機已登記且尚未綁定帳號",
       };
     }
 
@@ -250,6 +250,111 @@ export const completeBooking = createServerFn({ method: "POST" })
       context.supabase.rpc("admin_complete_booking", { p_booking: data.id, p_note: data.note }),
     ),
   );
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const saveSchedule = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        studentId: z.uuid(),
+        weekday: z.number().int().min(0).max(6),
+        startTime: time,
+        endTime: time,
+        location: z.string().trim().max(100),
+        effectiveFrom: day,
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ActionResult> => {
+    if (data.endTime <= data.startTime) return { ok: false, error: "結束時間必須晚於開始時間" };
+    return runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.from("student_class_schedules").insert({
+        student_id: data.studentId,
+        weekday: data.weekday,
+        start_time: data.startTime,
+        end_time: data.endTime,
+        location: data.location || null,
+        effective_from: data.effectiveFrom,
+        created_by: context.userId,
+      }),
+    );
+  });
+
+export const setScheduleActive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid(), isActive: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.from("student_class_schedules").update({ is_active: data.isActive }).eq("id", data.id),
+    ),
+  );
+
+/** Creates the month's classes from the fixed schedule; classes that already exist are left as they are. */
+export const generateSessions = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ studentId: z.uuid(), month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: true; count: number } | { ok: false; error: string }> => {
+    let count = 0;
+    const result = await runAdminAction(context.supabase, context.userId, async () => {
+      const response = await context.supabase.rpc("generate_class_sessions", {
+        p_student: data.studentId,
+        p_month: `${data.month}-01`,
+      });
+      count = response.data ?? 0;
+      return response;
+    });
+    return result.ok ? { ok: true, count } : result;
+  });
+
+export const markClassAttendance = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid(), status: z.enum(["attended", "absent"]), note }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.rpc("admin_mark_class_attendance", {
+        p_session: data.id,
+        p_status: data.status,
+        p_note: data.note,
+      }),
+    ),
+  );
+
+export const cancelClassSession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid(), note }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.rpc("admin_cancel_class_session", { p_session: data.id, p_note: data.note }),
+    ),
+  );
+
+export const restoreClassSession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid() }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.rpc("admin_restore_class_session", { p_session: data.id }),
+    ),
+  );
+
+export const rescheduleClassSession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ id: z.uuid(), startTime: time, endTime: time, location: z.string().trim().max(100) }).parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ActionResult> => {
+    if (data.endTime <= data.startTime) return { ok: false, error: "結束時間必須晚於開始時間" };
+    return runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.rpc("admin_reschedule_class_session", {
+        p_session: data.id,
+        p_start: data.startTime,
+        p_end: data.endTime,
+        p_location: data.location,
+      }),
+    );
+  });
 
 const rule = z.number().int().min(0).max(10);
 

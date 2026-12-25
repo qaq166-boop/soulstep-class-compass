@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { ClassCalendar } from "@/components/class-calendar";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { ParentHomeView } from "@/components/parent-home-view";
 import { ParentShell } from "@/components/parent-shell";
@@ -12,7 +13,7 @@ import { cancelBooking } from "@/lib/parent.functions";
 import { bookingsQuery, studentsQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/home")({
-  head: () => ({ meta: [{ title: "我的孩子｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "我的課堂｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }] }),
   component: HomePage,
 });
 
@@ -36,11 +37,11 @@ function HomePage() {
         />
       ) : students.data.length === 0 ? (
         <EmptyState
-          title="這個帳號尚未綁定孩子"
+          title="這個帳號尚未綁定學生"
           hint={
             user.phone
-              ? `請聯絡教室老師，請老師將手機號碼 ${displayPhone(user.phone)} 綁定到您的孩子。綁定後重新整理即可看到。`
-              : "家長請以手機號碼登入。若您是老師，請前往管理後台。"
+              ? `請聯絡教室老師，請老師將手機號碼 ${displayPhone(user.phone)} 綁定到學生資料。綁定後重新整理即可看到。`
+              : "家長／學員請以手機號碼登入。若您是老師，請前往管理後台。"
           }
           action={
             user.phone ? undefined : (
@@ -54,6 +55,7 @@ function HomePage() {
         <ParentHomeView
           students={students.data}
           bookings={bookings.data}
+          calendar={<ClassCalendar students={students.data.filter((student) => student.is_active)} />}
           onCancel={(booking) =>
             setDialog({
               title: "取消這筆預約？",

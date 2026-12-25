@@ -117,6 +117,7 @@ export type Database = {
           id: string
           note: string | null
           reverses_transaction_id: string | null
+          session_id: string | null
           student_id: string
           type: Database["public"]["Enums"]["balance_txn_type"]
         }
@@ -130,6 +131,7 @@ export type Database = {
           id?: string
           note?: string | null
           reverses_transaction_id?: string | null
+          session_id?: string | null
           student_id: string
           type: Database["public"]["Enums"]["balance_txn_type"]
         }
@@ -142,6 +144,7 @@ export type Database = {
           id?: string
           note?: string | null
           reverses_transaction_id?: string | null
+          session_id?: string | null
           student_id?: string
           type?: Database["public"]["Enums"]["balance_txn_type"]
         }
@@ -161,7 +164,97 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "class_balance_transactions_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "class_sessions"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "class_balance_transactions_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      class_sessions: {
+        Row: {
+          attendance_note: string | null
+          booking_id: string | null
+          class_date: string
+          created_at: string
+          end_time: string
+          id: string
+          leave_reason: string | null
+          leave_requested_at: string | null
+          leave_requested_by: string | null
+          leave_reviewed_at: string | null
+          leave_reviewed_by: string | null
+          location: string | null
+          schedule_id: string | null
+          start_time: string
+          status: Database["public"]["Enums"]["class_session_status"]
+          student_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attendance_note?: string | null
+          booking_id?: string | null
+          class_date: string
+          created_at?: string
+          end_time: string
+          id?: string
+          leave_reason?: string | null
+          leave_requested_at?: string | null
+          leave_requested_by?: string | null
+          leave_reviewed_at?: string | null
+          leave_reviewed_by?: string | null
+          location?: string | null
+          schedule_id?: string | null
+          start_time: string
+          status?: Database["public"]["Enums"]["class_session_status"]
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          attendance_note?: string | null
+          booking_id?: string | null
+          class_date?: string
+          created_at?: string
+          end_time?: string
+          id?: string
+          leave_reason?: string | null
+          leave_requested_at?: string | null
+          leave_requested_by?: string | null
+          leave_reviewed_at?: string | null
+          leave_reviewed_by?: string | null
+          location?: string | null
+          schedule_id?: string | null
+          start_time?: string
+          status?: Database["public"]["Enums"]["class_session_status"]
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "class_sessions_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "makeup_bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "class_sessions_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "student_class_schedules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "class_sessions_student_id_fkey"
             columns: ["student_id"]
             isOneToOne: false
             referencedRelation: "students"
@@ -174,6 +267,7 @@ export type Database = {
           admin_note: string | null
           created_at: string
           id: string
+          makeup_for_session_id: string | null
           parent_note: string | null
           requested_by: string | null
           reviewed_at: string | null
@@ -188,6 +282,7 @@ export type Database = {
           admin_note?: string | null
           created_at?: string
           id?: string
+          makeup_for_session_id?: string | null
           parent_note?: string | null
           requested_by?: string | null
           reviewed_at?: string | null
@@ -201,6 +296,7 @@ export type Database = {
           admin_note?: string | null
           created_at?: string
           id?: string
+          makeup_for_session_id?: string | null
           parent_note?: string | null
           requested_by?: string | null
           reviewed_at?: string | null
@@ -211,6 +307,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "makeup_bookings_makeup_for_session_id_fkey"
+            columns: ["makeup_for_session_id"]
+            isOneToOne: false
+            referencedRelation: "class_sessions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "makeup_bookings_slot_id_fkey"
             columns: ["slot_id"]
@@ -423,6 +526,60 @@ export type Database = {
         }
         Relationships: []
       }
+      student_class_schedules: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          effective_from: string
+          effective_to: string | null
+          end_time: string
+          id: string
+          is_active: boolean
+          location: string | null
+          start_time: string
+          student_id: string
+          updated_at: string
+          weekday: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          effective_to?: string | null
+          end_time: string
+          id?: string
+          is_active?: boolean
+          location?: string | null
+          start_time: string
+          student_id: string
+          updated_at?: string
+          weekday: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          effective_from?: string
+          effective_to?: string | null
+          end_time?: string
+          id?: string
+          is_active?: boolean
+          location?: string | null
+          start_time?: string
+          student_id?: string
+          updated_at?: string
+          weekday?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_class_schedules_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       students: {
         Row: {
           balance: number
@@ -500,11 +657,28 @@ export type Database = {
         }
         Returns: string
       }
+      _post_session_deduction: {
+        Args: {
+          p_actor: string
+          p_note: string
+          p_session: string
+          p_student: string
+        }
+        Returns: string
+      }
+      admin_cancel_class_session: {
+        Args: { p_note: string; p_session: string }
+        Returns: undefined
+      }
       admin_complete_booking: {
         Args: { p_booking: string; p_note: string }
         Returns: undefined
       }
       admin_exists: { Args: Record<PropertyKey, never>; Returns: boolean }
+      admin_mark_class_attendance: {
+        Args: { p_note: string; p_session: string; p_status: string }
+        Returns: undefined
+      }
       admin_post_transaction: {
         Args: {
           p_amount: number
@@ -522,6 +696,19 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_reschedule_class_session: {
+        Args: {
+          p_end: string
+          p_location: string
+          p_session: string
+          p_start: string
+        }
+        Returns: undefined
+      }
+      admin_restore_class_session: {
+        Args: { p_session: string }
+        Returns: undefined
+      }
       admin_reverse_transaction: {
         Args: { p_note: string; p_transaction: string }
         Returns: string
@@ -531,6 +718,7 @@ export type Database = {
         Returns: undefined
       }
       bootstrap_first_admin: { Args: { p_user: string }; Returns: boolean }
+      cancel_class_leave: { Args: { p_session: string }; Returns: undefined }
       cancel_my_booking: { Args: { p_booking: string }; Returns: undefined }
       check_parent_registration: { Args: { p_phone: string }; Returns: boolean }
       claim_parent_invitation: {
@@ -545,6 +733,10 @@ export type Database = {
         Args: { p_code_hash: string; p_created_by: string; p_phone: string }
         Returns: string
       }
+      generate_class_sessions: {
+        Args: { p_month: string; p_student: string }
+        Returns: number
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -556,8 +748,21 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      request_class_leave: {
+        Args: { p_reason: string; p_session: string }
+        Returns: undefined
+      }
       request_makeup_booking: {
         Args: { p_note: string; p_slot: string; p_student: string }
+        Returns: string
+      }
+      request_makeup_booking_for_session: {
+        Args: {
+          p_note: string
+          p_session: string
+          p_slot: string
+          p_student: string
+        }
         Returns: string
       }
     }
@@ -579,6 +784,14 @@ export type Database = {
         | "completed"
         | "cancelled"
         | "no_show"
+      class_session_status:
+        | "scheduled"
+        | "leave_requested"
+        | "leave_approved"
+        | "attended"
+        | "absent"
+        | "cancelled"
+        | "makeup_completed"
       slot_status: "open" | "closed" | "cancelled"
     }
     CompositeTypes: {
@@ -725,6 +938,15 @@ export const Constants = {
         "completed",
         "cancelled",
         "no_show",
+      ],
+      class_session_status: [
+        "scheduled",
+        "leave_requested",
+        "leave_approved",
+        "attended",
+        "absent",
+        "cancelled",
+        "makeup_completed",
       ],
       slot_status: ["open", "closed", "cancelled"],
     },

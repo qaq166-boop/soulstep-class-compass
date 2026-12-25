@@ -1,0 +1,274 @@
+// @vitest-environment node
+import { readFileSync, readdirSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+// All fixtures live only in embedded in-memory PostgreSQL. Never connects to Lovable Cloud.
+let db: PGlite;
+const parentA = "10000000-0000-0000-0000-000000000001";
+const parentB = "10000000-0000-0000-0000-000000000002";
+const teacher = "10000000-0000-0000-0000-000000000003";
+const a1 = "20000000-0000-0000-0000-000000000001";
+const b1 = "20000000-0000-0000-0000-000000000003";
+const slot = "30000000-0000-0000-0000-000000000001";
+
+async function claims(id: string, method = "password") {
+  await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: id, amr: [{ method }] })]);
+}
+async function parentAccount(id: string, phone: string, tag: string) {
+  await db.query(
+    `INSERT INTO public.parent_invitation_codes(parent_phone,code_hash,created_by,claimed_at,claim_expires_at,claim_token_hash)
+     VALUES($1,$2,$3,now(),now()+interval '15 minutes',$4)`,
+    [phone, tag.repeat(64), teacher, tag.repeat(64)],
+  );
+  await db.query(
+    `INSERT INTO auth.users(id,phone,encrypted_password,raw_app_meta_data) VALUES($1,$2,'test-hash',$3::jsonb)`,
+    [id, phone, JSON.stringify({ parent_invitation_claim: tag.repeat(64) })],
+  );
+  await db.query("UPDATE auth.users SET phone_confirmed_at=now() WHERE id=$1", [id]);
+}
+/** A Saturday schedule for a1 that starts on the given date. */
+async function saturdaySchedule(effectiveFrom: string, start = "14:00", end = "15:00") {
+  return (
+    await db.query<{ id: string }>(
+      `INSERT INTO public.student_class_schedules(student_id,weekday,start_time,end_time,location,effective_from)
+       VALUES($1,6,$2,$3,'隔離教室',$4) RETURNING id`,
+      [a1, start, end, effectiveFrom],
+    )
+  ).rows[0]!.id;
+}
+async function generate(month: string, student = a1) {
+  return (await db.query<{ n: number }>("SELECT public.generate_class_sessions($1,$2) AS n", [student, month])).rows[0]!.n;
+}
+async function dates(student = a1) {
+  return (
+    await db.query<{ d: string }>(
+      "SELECT to_char(class_date,'YYYY-MM-DD') AS d FROM public.class_sessions WHERE student_id=$1 ORDER BY class_date",
+      [student],
+    )
+  ).rows.map((row) => row.d);
+}
+/** A class for a1 that starts the given number of hours from now, in Taipei wall-clock time. */
+async function sessionIn(hours: number) {
+  return (
+    await db.query<{ id: string }>(
+      `INSERT INTO public.class_sessions(student_id,class_date,start_time,end_time)
+       SELECT $1, t::date, t::time, '23:59:59'
+       FROM (SELECT (now() + make_interval(hours => $2)) AT TIME ZONE 'Asia/Taipei' AS t) x RETURNING id`,
+      [a1, hours],
+    )
+  ).rows[0]!.id;
+}
+const status = async (id: string) =>
+  (await db.query<{ status: string }>("SELECT status FROM public.class_sessions WHERE id=$1", [id])).rows[0]?.status;
+const balance = async () =>
+  (await db.query<{ balance: number }>("SELECT balance FROM public.students WHERE id=$1", [a1])).rows[0]?.balance;
+/** Runs a call that must be rejected, then puts the transaction back in a usable state. */
+async function rejected(sql: string, params: unknown[], message: string) {
+  await db.exec("SAVEPOINT expected_error");
+  await expect(db.query(sql, params)).rejects.toThrow(message);
+  await db.exec("ROLLBACK TO SAVEPOINT expected_error");
+}
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
+    CREATE SCHEMA auth; CREATE SCHEMA extensions;
+    CREATE FUNCTION extensions.digest(text,text) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT NULL::bytea $$;
+    CREATE TABLE auth.users(id uuid PRIMARY KEY,phone text UNIQUE,email text,encrypted_password text,phone_confirmed_at timestamptz,raw_app_meta_data jsonb,raw_user_meta_data jsonb);
+    CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
+    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT (auth.jwt()->>'sub')::uuid $$;
+    GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role;
+    GRANT EXECUTE ON FUNCTION auth.jwt(),auth.uid() TO anon,authenticated,service_role;`);
+  for (const file of readdirSync("drizzle/migrations").filter((name) => name.endsWith(".sql")).sort()) {
+    await db.exec(readFileSync(`drizzle/migrations/${file}`, "utf8"));
+  }
+}, 30000);
+beforeEach(async () => {
+  await db.exec(`BEGIN;
+    INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash');
+    INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');
+    INSERT INTO public.students(id,name) VALUES('${a1}','隔離測試 A1'),('${b1}','隔離測試 B1');
+    INSERT INTO public.parent_student_links(student_id,parent_phone) VALUES('${a1}','886900000001'),('${b1}','886900000002');`);
+  await parentAccount(parentA, "886900000001", "a");
+  await parentAccount(parentB, "886900000002", "b");
+  await claims(teacher);
+});
+afterEach(async () => {
+  await db.exec("ROLLBACK");
+});
+afterAll(async () => {
+  await db.close();
+});
+
+describe("固定上課時間展開為每月課表", () => {
+  it("五個週六的月份只產生前四堂，第五個週六不產生", async () => {
+    // 2026 年 5 月的週六：2、9、16、23、30
+    await saturdaySchedule("2026-01-01");
+    expect(await generate("2026-05-01")).toBe(4);
+    expect(await dates()).toEqual(["2026-05-02", "2026-05-09", "2026-05-16", "2026-05-23"]);
+  });
+  it("重複產生不會重複建立，也不會多扣堂", async () => {
+    await saturdaySchedule("2026-01-01");
+    await generate("2026-05-01");
+    expect(await generate("2026-05-15")).toBe(0);
+    expect(await dates()).toHaveLength(4);
+    expect(await balance()).toBe(0);
+  });
+  it("月中加入只產生生效日之後的上課日，第五個週六仍然跳過", async () => {
+    await saturdaySchedule("2026-05-10");
+    expect(await generate("2026-05-01")).toBe(2);
+    expect(await dates()).toEqual(["2026-05-16", "2026-05-23"]);
+  });
+  it("兩組固定時間各取當月前四堂", async () => {
+    await saturdaySchedule("2026-01-01");
+    await db.query(
+      `INSERT INTO public.student_class_schedules(student_id,weekday,start_time,end_time,effective_from) VALUES($1,0,'10:00','11:00','2026-01-01')`,
+      [a1],
+    );
+    // 2026 年 5 月的週日：3、10、17、24、31
+    expect(await generate("2026-05-01")).toBe(8);
+    expect(await dates()).not.toContain("2026-05-30");
+    expect(await dates()).not.toContain("2026-05-31");
+  });
+  it("換時段不影響已產生的課表，只影響之後新產生的月份", async () => {
+    const old = await saturdaySchedule("2026-01-01", "14:00", "15:00");
+    await generate("2026-05-01");
+    await db.query("UPDATE public.student_class_schedules SET is_active=false WHERE id=$1", [old]);
+    await saturdaySchedule("2026-06-01", "16:00", "17:00");
+    await generate("2026-05-01");
+    await generate("2026-06-01");
+    const rows = (
+      await db.query<{ m: string; t: string }>(
+        "SELECT DISTINCT to_char(class_date,'MM') AS m, to_char(start_time,'HH24:MI') AS t FROM public.class_sessions WHERE student_id=$1 ORDER BY 1",
+        [a1],
+      )
+    ).rows;
+    expect(rows).toEqual([
+      { m: "05", t: "14:00" },
+      { m: "06", t: "16:00" },
+    ]);
+    expect(await dates()).toHaveLength(8);
+  });
+  it("家長／學員只能為已綁定學生產生課表，也不能直接改課表", async () => {
+    await saturdaySchedule("2026-01-01");
+    await claims(parentB);
+    await rejected("SELECT public.generate_class_sessions($1, current_date)", [a1], "已綁定學生");
+    await claims(parentA);
+    await db.query("SELECT public.generate_class_sessions($1, current_date)", [a1]);
+    await db.exec("SET LOCAL ROLE authenticated");
+    expect((await db.query("SELECT id FROM public.class_sessions")).rows.length).toBeGreaterThan(0);
+    await rejected("UPDATE public.class_sessions SET status='attended'", [], "permission denied");
+    await claims(parentB);
+    expect((await db.query("SELECT id FROM public.class_sessions")).rows).toHaveLength(0);
+  });
+});
+
+describe("網站請假", () => {
+  it("上課前超過 2 小時可請假，直接成立且不扣堂", async () => {
+    const id = await sessionIn(3);
+    await claims(parentA);
+    await db.query("SELECT public.request_class_leave($1,$2)", [id, "生病"]);
+    expect(await status(id)).toBe("leave_approved");
+    expect(await balance()).toBe(0);
+  });
+  it("上課前 2 小時內與已開始的課不能請假", async () => {
+    const soon = await sessionIn(1);
+    await claims(parentA);
+    await rejected("SELECT public.request_class_leave($1,'')", [soon], "請假截止時間");
+    expect(await status(soon)).toBe("scheduled");
+  });
+  it("已開始或已結束的課不能請假", async () => {
+    await db.query(`INSERT INTO public.class_sessions(id,student_id,class_date,start_time,end_time)
+      VALUES('40000000-0000-0000-0000-000000000001','${a1}',(now() AT TIME ZONE 'Asia/Taipei')::date - 1,'14:00','15:00')`);
+    await claims(parentA);
+    await rejected("SELECT public.request_class_leave($1,'')", ["40000000-0000-0000-0000-000000000001"], "已經開始或結束");
+  });
+  it("重複請假會被擋下，截止前可取消請假", async () => {
+    const id = await sessionIn(30);
+    await claims(parentA);
+    await db.query("SELECT public.request_class_leave($1,'')", [id]);
+    await rejected("SELECT public.request_class_leave($1,'')", [id], "已經請假");
+    await db.query("SELECT public.cancel_class_leave($1)", [id]);
+    expect(await status(id)).toBe("scheduled");
+  });
+  it("不能替別人的學生請假", async () => {
+    const id = await sessionIn(30);
+    await claims(parentB);
+    await rejected("SELECT public.request_class_leave($1,'')", [id], "找不到這堂課");
+  });
+  it("指定補哪一天的課：補課完成後該堂變為已補課並只扣一次", async () => {
+    const id = await sessionIn(30);
+    await db.exec(`INSERT INTO public.makeup_slots(id,slot_date,start_time,end_time,capacity) VALUES('${slot}',current_date+3,'14:00','15:00',2);
+      SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    await claims(parentA);
+    await db.query("SELECT public.request_class_leave($1,'家庭因素')", [id]);
+    const booking = (
+      await db.query<{ id: string }>("SELECT public.request_makeup_booking_for_session($1,$2,'',$3) AS id", [slot, a1, id])
+    ).rows[0]!.id;
+    await rejected("SELECT public.cancel_class_leave($1)", [id], "已有補課預約");
+    await claims(teacher);
+    await db.query("SELECT public.admin_review_booking($1,'approve','')", [booking]);
+    expect(await balance()).toBe(4);
+    await db.query("SELECT public.admin_complete_booking($1,'')", [booking]);
+    expect(await status(id)).toBe("makeup_completed");
+    expect(await balance()).toBe(3);
+    expect(
+      (await db.query<{ booking_id: string }>("SELECT booking_id FROM public.class_sessions WHERE id=$1", [id])).rows[0]?.booking_id,
+    ).toBe(booking);
+  });
+  it("沒請假的課不能指定為補課對象", async () => {
+    const id = await sessionIn(30);
+    await db.exec(`INSERT INTO public.makeup_slots(id,slot_date,start_time,end_time,capacity) VALUES('${slot}',current_date+3,'14:00','15:00',2);`);
+    await claims(parentA);
+    await rejected("SELECT public.request_makeup_booking_for_session($1,$2,'',$3)", [slot, a1, id], "已請假的課");
+  });
+});
+
+describe("老師點名", () => {
+  async function pastSession() {
+    return (
+      await db.query<{ id: string }>(
+        `INSERT INTO public.class_sessions(student_id,class_date,start_time,end_time)
+         VALUES($1,(now() AT TIME ZONE 'Asia/Taipei')::date,'00:00','00:01') RETURNING id`,
+        [a1],
+      )
+    ).rows[0]!.id;
+  }
+  it("到課扣 1 堂並綁定該堂課，重複點名不會重複扣堂", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    const id = await pastSession();
+    await db.query("SELECT public.admin_mark_class_attendance($1,'attended','')", [id]);
+    expect(await status(id)).toBe("attended");
+    expect(await balance()).toBe(3);
+    await rejected("SELECT public.admin_mark_class_attendance($1,'attended','')", [id], "已經點名");
+    expect(await balance()).toBe(3);
+    expect(
+      (await db.query("SELECT 1 FROM public.class_balance_transactions WHERE session_id=$1 AND type='regular_deduction' AND amount=-1", [id])).rows,
+    ).toHaveLength(1);
+  });
+  it("未到只留紀錄不扣堂", async () => {
+    await db.exec(`SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    const id = await pastSession();
+    await db.query("SELECT public.admin_mark_class_attendance($1,'absent','')", [id]);
+    expect(await status(id)).toBe("absent");
+    expect(await balance()).toBe(4);
+  });
+  it("還沒到上課日不能點名；家長／學員不能點名或取消課", async () => {
+    const future = await sessionIn(30);
+    await rejected("SELECT public.admin_mark_class_attendance($1,'attended','')", [future], "還沒到上課日");
+    await claims(parentA);
+    await rejected("SELECT public.admin_mark_class_attendance($1,'attended','')", [future], "僅限管理員");
+    await rejected("SELECT public.admin_cancel_class_session($1,'')", [future], "僅限管理員");
+  });
+  it("老師可取消單堂、調整單堂時間", async () => {
+    const id = await sessionIn(30);
+    await db.query("SELECT public.admin_reschedule_class_session($1,'09:00','10:00','B 教室')", [id]);
+    expect(
+      (await db.query<{ t: string }>("SELECT to_char(start_time,'HH24:MI') AS t FROM public.class_sessions WHERE id=$1", [id])).rows[0]?.t,
+    ).toBe("09:00");
+    await db.query("SELECT public.admin_cancel_class_session($1,'國定假日')", [id]);
+    expect(await status(id)).toBe("cancelled");
+    expect(await balance()).toBe(0);
+  });
+});

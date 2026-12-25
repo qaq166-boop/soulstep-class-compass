@@ -35,3 +35,6 @@ use the editor.
 - Keep phone/password recovery fail-closed until an administrator has an implemented, audited identity-verification procedure; do not add an SMS-only reset bypass.
 - Test migrations with in-memory PGlite fixtures only; never create real students or modify managed Auth users to exercise tests.
 - Invitation claims: `registerParent` writes the claim hash to both `app_metadata` and `user_metadata`; the database trigger accepts either source. Keep this contract covered by the PGlite tests, and never weaken one-time/expiry checks to make registration pass.
+
+## Class sessions
+- `class_sessions` is written only by SECURITY DEFINER database functions (generation, leave, roll call, single-class changes); never grant table writes to app roles, because status changes carry balance and deadline rules.

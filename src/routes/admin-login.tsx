@@ -162,7 +162,7 @@ function AdminLoginPage() {
         </div>
         <p className="mt-6 flex justify-center gap-5 text-sm text-muted-foreground">
           <Link to="/auth" className="underline underline-offset-4 hover:text-foreground">
-            家長登入
+            家長／學員登入
           </Link>
           <Link to="/setup" className="underline underline-offset-4 hover:text-foreground">
             初次設定說明

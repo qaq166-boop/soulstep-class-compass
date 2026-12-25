@@ -28,6 +28,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <Link to="/admin/bookings" className={linkClass} activeProps={{ className: activeClass }}>
             預約審核
           </Link>
+          <Link to="/admin/classes" className={linkClass} activeProps={{ className: activeClass }}>
+            課表點名
+          </Link>
           <Link to="/admin/students" className={linkClass} activeProps={{ className: activeClass }}>
             學生與堂數
           </Link>

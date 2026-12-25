@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { CalendarPlus, ChevronRight, MapPin } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { EmptyState } from "@/components/states";
-import { formatSlot } from "@/lib/format";
+import { formatSlot, formatSlotDate } from "@/lib/format";
 
 export type HomeStudent = {
   id: string;
@@ -22,6 +23,7 @@ export type HomeBooking = {
   admin_note: string | null;
   student: { id: string; name: string } | null;
   slot: { slot_date: string; start_time: string; end_time: string; location: string | null } | null;
+  makeup_for?: { class_date: string } | null;
 };
 
 type Props = {
@@ -30,14 +32,16 @@ type Props = {
   /** Demo pages show the layout only: no links into signed-in pages and no actions. */
   demo?: boolean;
   onCancel?: (booking: HomeBooking) => void;
+  /** The class calendar, shown between the student cards and the makeup requests. */
+  calendar?: ReactNode;
 };
 
-export function ParentHomeView({ students, bookings, demo = false, onCancel }: Props) {
+export function ParentHomeView({ students, bookings, demo = false, onCancel, calendar }: Props) {
   return (
     <div className="space-y-8">
       <section aria-labelledby="children-heading" className="space-y-4">
         <h1 id="children-heading" className="font-display text-2xl font-semibold">
-          我的孩子
+          我的課堂
         </h1>
         {students.map((student) => (
           <article key={student.id} className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
@@ -98,12 +102,14 @@ export function ParentHomeView({ students, bookings, demo = false, onCancel }: P
         ))}
       </section>
 
+      {calendar}
+
       <section aria-labelledby="bookings-heading" className="space-y-3">
         <h2 id="bookings-heading" className="font-display text-xl font-semibold">
           補課申請
         </h2>
         {bookings.length === 0 ? (
-          <EmptyState title="目前沒有補課申請" hint="按下孩子卡片上的「預約補課」，就能查看開放的時段並送出申請。" />
+          <EmptyState title="目前沒有補課申請" hint="按下卡片上的「預約補課」，就能查看開放的時段並送出申請。" />
         ) : (
           <ul className="space-y-3">
             {bookings.map((booking) => (
@@ -112,6 +118,9 @@ export function ParentHomeView({ students, bookings, demo = false, onCancel }: P
                   <div className="min-w-0">
                     <p className="font-medium">{booking.student?.name ?? "學生"}</p>
                     <p className="text-sm text-foreground">{booking.slot ? formatSlot(booking.slot) : "時段資料已不存在"}</p>
+                    {booking.makeup_for ? (
+                      <p className="text-sm text-muted-foreground">補 {formatSlotDate(booking.makeup_for.class_date)} 請假的課</p>
+                    ) : null}
                     {booking.slot?.location ? (
                       <p className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">
                         <MapPin className="size-3.5 shrink-0" aria-hidden />

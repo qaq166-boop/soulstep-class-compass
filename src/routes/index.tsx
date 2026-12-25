@@ -19,7 +19,7 @@ export const Route = createFileRoute("/")({
 const features = [
   { icon: ClipboardList, title: "堂數一目了然", text: "每位孩子的剩餘堂數、已使用堂數與每一筆異動紀錄。" },
   { icon: CalendarCheck, title: "線上預約補課", text: "查看老師開放的補課時段，送出申請並追蹤審核進度。" },
-  { icon: ShieldCheck, title: "只看得到自己的孩子", text: "以手機號碼驗證登入，資料只對已綁定的家長開放。" },
+  { icon: ShieldCheck, title: "只看得到自己的孩子", text: "以手機號碼驗證登入，資料只對已綁定的家長／學員開放。" },
 ];
 
 function Index() {
@@ -35,7 +35,7 @@ function Index() {
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2">
           <Button asChild className="h-12 bg-brand text-base text-brand-foreground hover:bg-brand/90">
-            <Link to="/auth">家長登入</Link>
+            <Link to="/auth">家長／學員登入</Link>
           </Button>
           <Button asChild variant="outline" className="h-12 text-base">
             <Link to="/demo">看看示範畫面</Link>

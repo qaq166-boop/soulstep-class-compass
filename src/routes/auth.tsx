@@ -18,12 +18,12 @@ export const Route = createFileRoute("/auth")({
     typeof s["mode"] === "string" ? { mode: s["mode"] } : {},
   head: () => ({
     meta: [
-      { title: "家長登入｜靈魂所在" },
+      { title: "家長／學員登入｜靈魂所在" },
       {
         name: "description",
-        content: "家長以手機號碼與密碼登入；首次註冊需輸入老師提供的一次性邀請碼。",
+        content: "家長／學員以手機號碼與密碼登入；首次註冊需輸入老師提供的一次性邀請碼。",
       },
-      { property: "og:title", content: "家長登入｜靈魂所在" },
+      { property: "og:title", content: "家長／學員登入｜靈魂所在" },
       {
         property: "og:description",
         content: "手機與密碼登入，首次註冊需使用老師提供的邀請碼。",
@@ -147,7 +147,7 @@ function AuthPage() {
         <Wordmark subtitle="家長補課管理" />
 
         <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft">
-          <h1 className="font-display text-2xl font-semibold">家長登入</h1>
+          <h1 className="font-display text-2xl font-semibold">家長／學員登入</h1>
 
           {sessionChecked ? (
             <p className="mt-2 text-sm text-muted-foreground">
@@ -278,7 +278,7 @@ function AuthPage() {
                 ? "處理中…"
                 : mode === "signin"
                   ? "以手機與密碼登入"
-                  : "建立家長帳號"}
+                  : "建立帳號"}
             </Button>
 
             {mode === "signin" && (

@@ -22,6 +22,7 @@ import { Route as AuthenticatedBookRouteImport } from './routes/_authenticated/b
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminBookingsRouteImport } from './routes/_authenticated/admin/bookings'
+import { Route as AuthenticatedAdminClassesRouteImport } from './routes/_authenticated/admin/classes'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin/settings'
 import { Route as AuthenticatedAdminSlotsRouteImport } from './routes/_authenticated/admin/slots'
 import { Route as AuthenticatedChildrenStudentIdRouteImport } from './routes/_authenticated/children/$studentId'
@@ -93,6 +94,12 @@ const AuthenticatedAdminBookingsRoute =
     path: '/bookings',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
+const AuthenticatedAdminClassesRoute =
+  AuthenticatedAdminClassesRouteImport.update({
+    id: '/classes',
+    path: '/classes',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
 const AuthenticatedAdminSettingsRoute =
   AuthenticatedAdminSettingsRouteImport.update({
     id: '/settings',
@@ -135,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/book': typeof AuthenticatedBookRoute
   '/home': typeof AuthenticatedHomeRoute
   '/admin/bookings': typeof AuthenticatedAdminBookingsRoute
+  '/admin/classes': typeof AuthenticatedAdminClassesRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
@@ -153,6 +161,7 @@ export interface FileRoutesByTo {
   '/book': typeof AuthenticatedBookRoute
   '/home': typeof AuthenticatedHomeRoute
   '/admin/bookings': typeof AuthenticatedAdminBookingsRoute
+  '/admin/classes': typeof AuthenticatedAdminClassesRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
@@ -174,6 +183,7 @@ export interface FileRoutesById {
   '/_authenticated/book': typeof AuthenticatedBookRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
   '/_authenticated/admin/bookings': typeof AuthenticatedAdminBookingsRoute
+  '/_authenticated/admin/classes': typeof AuthenticatedAdminClassesRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/_authenticated/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
@@ -195,6 +205,7 @@ export interface FileRouteTypes {
     | '/book'
     | '/home'
     | '/admin/bookings'
+    | '/admin/classes'
     | '/admin/settings'
     | '/admin/slots'
     | '/children/$studentId'
@@ -213,6 +224,7 @@ export interface FileRouteTypes {
     | '/book'
     | '/home'
     | '/admin/bookings'
+    | '/admin/classes'
     | '/admin/settings'
     | '/admin/slots'
     | '/children/$studentId'
@@ -233,6 +245,7 @@ export interface FileRouteTypes {
     | '/_authenticated/book'
     | '/_authenticated/home'
     | '/_authenticated/admin/bookings'
+    | '/_authenticated/admin/classes'
     | '/_authenticated/admin/settings'
     | '/_authenticated/admin/slots'
     | '/_authenticated/children/$studentId'
@@ -344,6 +357,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminBookingsRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/classes': {
+      id: '/_authenticated/admin/classes'
+      path: '/classes'
+      fullPath: '/admin/classes'
+      preLoaderRoute: typeof AuthenticatedAdminClassesRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
     '/_authenticated/admin/settings': {
       id: '/_authenticated/admin/settings'
       path: '/settings'
@@ -384,6 +404,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminBookingsRoute: typeof AuthenticatedAdminBookingsRoute
+  AuthenticatedAdminClassesRoute: typeof AuthenticatedAdminClassesRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
   AuthenticatedAdminSlotsRoute: typeof AuthenticatedAdminSlotsRoute
   AuthenticatedAdminIndexRoute: typeof AuthenticatedAdminIndexRoute
@@ -394,6 +415,7 @@ interface AuthenticatedAdminRouteRouteChildren {
 const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren =
   {
     AuthenticatedAdminBookingsRoute: AuthenticatedAdminBookingsRoute,
+    AuthenticatedAdminClassesRoute: AuthenticatedAdminClassesRoute,
     AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
     AuthenticatedAdminSlotsRoute: AuthenticatedAdminSlotsRoute,
     AuthenticatedAdminIndexRoute: AuthenticatedAdminIndexRoute,

@@ -18,7 +18,7 @@ export const Route = createFileRoute("/_authenticated/admin/settings")({
 const FIELDS = [
   { key: "makeupCompletion", label: "補課完成扣堂數", hint: "老師按下「完成補課」時扣除的堂數。預設 1。" },
   { key: "noShow", label: "補課未到扣堂數", hint: "登記「未到」時扣除的堂數。預設 0（不扣堂，只留紀錄）。" },
-  { key: "cancellation", label: "家長取消預約扣堂數", hint: "家長自行取消時扣除的堂數。預設 0（不扣堂，只留紀錄）。" },
+  { key: "cancellation", label: "家長／學員取消預約扣堂數", hint: "家長／學員自行取消時扣除的堂數。預設 0（不扣堂，只留紀錄）。" },
 ] as const;
 
 type Key = (typeof FIELDS)[number]["key"];
@@ -82,12 +82,12 @@ function SettingsPage() {
             </div>
           ))}
           <section className="space-y-2 rounded-xl border border-border p-4">
-            <h2 className="font-semibold">家長首次啟用</h2>
+            <h2 className="font-semibold">帳號首次啟用</h2>
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" className="mt-1 size-4 shrink-0" checked={smsActivationEnabled} onChange={(e) => setSmsActivationEnabled(e.target.checked)} />
-              <span>我已設定簡訊供應商並完成收訊測試，開放家長首次啟用</span>
+              <span>我已設定簡訊供應商並完成收訊測試，開放帳號首次啟用</span>
             </label>
-            <p className="text-xs leading-relaxed text-muted-foreground">預設關閉。此開關不會替您設定供應商。請先開啟手機驗證（不可自動確認）、設定 OTP 限額及簡訊模板，再開放；已啟用家長仍可用密碼登入。</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">預設關閉。此開關不會替您設定供應商。請先開啟手機驗證（不可自動確認）、設定 OTP 限額及簡訊模板，再開放；已啟用家長／學員仍可用密碼登入。</p>
           </section>
           <FieldError message={error} />
           <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">

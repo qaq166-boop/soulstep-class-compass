@@ -3,26 +3,34 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { ParentShell } from "@/components/parent-shell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
-import { formatSlot } from "@/lib/format";
+import { formatSlot, formatSlotDate, hm } from "@/lib/format";
 import { requestBooking } from "@/lib/parent.functions";
-import { bookingsQuery, openSlotsQuery, studentsQuery } from "@/lib/queries";
+import { bookingsQuery, leaveSessionsQuery, openSlotsQuery, studentsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/book")({
-  validateSearch: (search: Record<string, unknown>): { student?: string } => {
-    const value = search["student"];
-    return typeof value === "string" ? { student: value } : {};
+  validateSearch: (search: Record<string, unknown>): { student?: string; session?: string } => {
+    const student = search["student"];
+    const session = search["session"];
+    return {
+      ...(typeof student === "string" ? { student } : {}),
+      ...(typeof session === "string" ? { session } : {}),
+    };
   },
   head: () => ({ meta: [{ title: "預約補課｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }] }),
   component: BookPage,
 });
 
 const HOLDING = ["pending", "approved", "completed", "no_show"];
+/** A leave already tied to one of these bookings cannot be picked again. */
+const MAKEUP_TAKEN = ["pending", "approved", "completed"];
 
 function BookPage() {
   const search = Route.useSearch();
@@ -34,6 +42,13 @@ function BookPage() {
 
   const active = (students.data ?? []).filter((s) => s.is_active);
   const selected = active.find((s) => s.id === search.student) ?? active[0];
+  const leaves = useQuery({ ...leaveSessionsQuery(selected?.id ?? ""), enabled: selected !== undefined });
+  const [pickedLeave, setPickedLeave] = useState<string>();
+  const takenLeaves = new Set(
+    (bookings.data ?? []).filter((b) => MAKEUP_TAKEN.includes(b.status)).map((b) => b.makeup_for_session_id),
+  );
+  const openLeaves = (leaves.data ?? []).filter((leave) => !takenLeaves.has(leave.id));
+  const makeupFor = openLeaves.find((leave) => leave.id === (pickedLeave ?? search.session));
 
   return (
     <ParentShell>
@@ -56,7 +71,7 @@ function BookPage() {
             }}
           />
         ) : !selected ? (
-          <EmptyState title="目前沒有可預約的孩子" hint="帳號尚未綁定孩子，或孩子的資料已停用，請聯絡教室老師。" />
+          <EmptyState title="目前沒有可預約的學生" hint="帳號尚未綁定學生，或學生資料已停用，請聯絡教室老師。" />
         ) : (
           <div className="space-y-5">
             {active.length > 1 ? (
@@ -89,6 +104,25 @@ function BookPage() {
                 剩餘 <strong className="font-display text-2xl">{selected.balance}</strong> 堂
               </span>
             </div>
+
+            {openLeaves.length > 0 ? (
+              <div>
+                <Label htmlFor="makeup-for">補哪一天的課？</Label>
+                <Select value={makeupFor?.id ?? "none"} onValueChange={setPickedLeave}>
+                  <SelectTrigger id="makeup-for" className="mt-1.5">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">不指定</SelectItem>
+                    {openLeaves.map((leave) => (
+                      <SelectItem key={leave.id} value={leave.id}>
+                        {formatSlotDate(leave.class_date)} {hm(leave.start_time)} 請假的課
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
 
             {slots.data.length === 0 ? (
               <EmptyState title="目前沒有開放的補課時段" hint="老師開放新的時段後會顯示在這裡，請稍後再回來查看。" />
@@ -127,11 +161,18 @@ function BookPage() {
                             onClick={() =>
                               setDialog({
                                 title: "送出補課申請",
-                                description: `${selected.name}　${formatSlot(slot)}${slot.location ? `　${slot.location}` : ""}`,
+                                description: `${selected.name}　${formatSlot(slot)}${slot.location ? `　${slot.location}` : ""}${
+                                  makeupFor ? `。補 ${formatSlotDate(makeupFor.class_date)} 請假的課` : ""
+                                }`,
                                 confirmLabel: "送出申請",
                                 noteLabel: "給老師的備註",
                                 onConfirm: (note) =>
-                                  request.mutate({ slotId: slot.id, studentId: selected.id, note }),
+                                  request.mutate({
+                                    slotId: slot.id,
+                                    studentId: selected.id,
+                                    note,
+                                    ...(makeupFor ? { sessionId: makeupFor.id } : {}),
+                                  }),
                               })
                             }
                           >
