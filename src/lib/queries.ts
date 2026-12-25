@@ -32,7 +32,9 @@ export const studentsQuery = () =>
       await ensurePeriods();
       const { data, error } = await supabase
         .from("students")
-        .select("id, name, class_name, is_active, plan, balance, used_classes, created_at, schedules:student_class_schedules(weekday, start_time, is_active)")
+        .select(
+          "id, name, class_name, is_active, plan, balance, used_classes, created_at, schedules:student_class_schedules(weekday, start_time, is_active)",
+        )
         .order("is_active", { ascending: false })
         .order("name");
       if (error) throw error;
@@ -91,7 +93,9 @@ export const openSlotsQuery = () =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("makeup_slots")
-        .select("id, slot_date, start_time, end_time, capacity, booked_count, location, note, status")
+        .select(
+          "id, slot_date, start_time, end_time, capacity, booked_count, location, note, status, class_name",
+        )
         .eq("status", "open")
         .gte("slot_date", todayInTaipei())
         .order("slot_date")
@@ -108,10 +112,30 @@ export const allSlotsQuery = () =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("makeup_slots")
-        .select("id, slot_date, start_time, end_time, capacity, booked_count, location, note, status")
+        .select(
+          "id, slot_date, start_time, end_time, capacity, booked_count, location, note, status, class_name, template_id",
+        )
         .order("slot_date", { ascending: false })
         .order("start_time")
         .limit(300);
+      if (error) throw error;
+      return data;
+    },
+  });
+
+/** Weekly recurring makeup slot templates, for the teacher's template management. Admins only (RLS). */
+export const slotTemplatesQuery = () =>
+  queryOptions({
+    queryKey: ["slot-templates"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("makeup_slot_templates")
+        .select(
+          "id, weekday, start_time, end_time, capacity, class_name, location, is_active, created_at",
+        )
+        .order("weekday")
+        .order("start_time")
+        .limit(100);
       if (error) throw error;
       return data;
     },
@@ -136,7 +160,9 @@ export const settingsQuery = () =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("app_settings")
-        .select("makeup_completion_deduction, no_show_deduction, cancellation_deduction, parent_sms_activation_enabled, updated_at")
+        .select(
+          "makeup_completion_deduction, no_show_deduction, cancellation_deduction, parent_sms_activation_enabled, updated_at",
+        )
         .maybeSingle();
       if (error) throw error;
       return data;
@@ -149,8 +175,14 @@ export const dashboardQuery = () =>
     queryFn: async () => {
       const today = todayInTaipei();
       const [students, pending, upcoming] = await Promise.all([
-        supabase.from("students").select("id", { count: "exact", head: true }).eq("is_active", true),
-        supabase.from("makeup_bookings").select("id", { count: "exact", head: true }).eq("status", "pending"),
+        supabase
+          .from("students")
+          .select("id", { count: "exact", head: true })
+          .eq("is_active", true),
+        supabase
+          .from("makeup_bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "pending"),
         supabase
           .from("makeup_slots")
           .select("id, slot_date, start_time, end_time, capacity, booked_count, location, status")
@@ -170,15 +202,19 @@ export const dashboardQuery = () =>
     },
   });
 
-export const parentAccessQuery = (userIds: string[]) => queryOptions({
-  queryKey: ["parent-access", [...new Set(userIds)].sort()],
-  queryFn: async () => {
-    if (userIds.length === 0) return [];
-    const { data, error } = await supabase.from("parent_account_access").select("user_id, status").in("user_id", [...new Set(userIds)]);
-    if (error) throw error;
-    return data;
-  },
-});
+export const parentAccessQuery = (userIds: string[]) =>
+  queryOptions({
+    queryKey: ["parent-access", [...new Set(userIds)].sort()],
+    queryFn: async () => {
+      if (userIds.length === 0) return [];
+      const { data, error } = await supabase
+        .from("parent_account_access")
+        .select("user_id, status")
+        .in("user_id", [...new Set(userIds)]);
+      if (error) throw error;
+      return data;
+    },
+  });
 
 const SESSION_SELECT =
   "id, student_id, class_date, start_time, end_time, location, status, leave_reason, attendance_note, booking_id" as const;
@@ -189,7 +225,9 @@ export const schedulesQuery = (studentId: string) =>
     queryFn: async () => {
       const { data, error } = await supabase
         .from("student_class_schedules")
-        .select("id, weekday, start_time, end_time, location, effective_from, effective_to, is_active")
+        .select(
+          "id, weekday, start_time, end_time, location, effective_from, effective_to, is_active",
+        )
         .eq("student_id", studentId)
         .order("is_active", { ascending: false })
         .order("weekday")
@@ -224,10 +262,14 @@ export const sessionsQuery = (studentId: string, month: string, autoGenerate = f
         const day29 = `${month}-29`;
         const days: string[] = [];
         if (!result.data.some((session) => session.class_date < day29)) days.push(first);
-        if (last >= day29 && !result.data.some((session) => session.class_date >= day29)) days.push(last);
+        if (last >= day29 && !result.data.some((session) => session.class_date >= day29))
+          days.push(last);
         let created = 0;
         for (const day of days) {
-          const generated = await supabase.rpc("generate_class_sessions", { p_student: studentId, p_month: day });
+          const generated = await supabase.rpc("generate_class_sessions", {
+            p_student: studentId,
+            p_month: day,
+          });
           if (!generated.error) created += generated.data ?? 0;
         }
         if (created > 0) {

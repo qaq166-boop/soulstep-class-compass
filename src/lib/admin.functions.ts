@@ -274,6 +274,81 @@ export const saveSlot = createServerFn({ method: "POST" })
     return result;
   });
 
+const className = z.enum(["入門班", "初階班", "進階班"]);
+
+/** Creates a weekly recurring makeup slot template. Templates are never deleted, only deactivated. */
+export const saveSlotTemplate = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z
+      .object({
+        weekday: z.number().int().min(0).max(6),
+        startTime: time,
+        endTime: time,
+        capacity: z.number().int().min(1).max(200),
+        className,
+        location: z.string().trim().max(100),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }): Promise<ActionResult> => {
+    const { supabase, userId } = context;
+    if (data.endTime <= data.startTime) return { ok: false, error: "結束時間必須晚於開始時間" };
+    return runAdminAction(supabase, userId, () =>
+      supabase.from("makeup_slot_templates").insert({
+        weekday: data.weekday,
+        start_time: data.startTime,
+        end_time: data.endTime,
+        capacity: data.capacity,
+        class_name: data.className,
+        location: data.location || null,
+        created_by: userId,
+      }),
+    );
+  });
+
+/** Switches a makeup slot template on or off. A deactivated template generates no new slots. */
+export const setSlotTemplateActive = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid(), isActive: z.boolean() }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase
+        .from("makeup_slot_templates")
+        .update({ is_active: data.isActive })
+        .eq("id", data.id),
+    ),
+  );
+
+/** Generates bookable makeup slots from the active templates for a date range. Idempotent: pressing twice creates nothing new. */
+export const generateMakeupSlots = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ from: z.iso.date(), to: z.iso.date() }).parse(d))
+  .handler(
+    async ({
+      data,
+      context,
+    }): Promise<{ ok: true; generated: number } | { ok: false; error: string }> => {
+      if (data.to < data.from) return { ok: false, error: "結束日期不可早於開始日期" };
+      const days =
+        (new Date(`${data.to}T00:00:00Z`).getTime() -
+          new Date(`${data.from}T00:00:00Z`).getTime()) /
+        86_400_000;
+      if (days > 366) return { ok: false, error: "一次最多只能產生一年內的補課時段" };
+      let generated = 0;
+      const result = await runAdminAction(context.supabase, context.userId, async () => {
+        const response = await context.supabase.rpc("generate_makeup_slots_from_templates", {
+          p_from: data.from,
+          p_to: data.to,
+        });
+        const count = z.number().int().nonnegative().safeParse(response.data);
+        if (count.success) generated = count.data;
+        return response;
+      });
+      return result.ok ? { ok: true, generated } : result;
+    },
+  );
+
 export const reviewBooking = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>

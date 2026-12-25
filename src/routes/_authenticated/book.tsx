@@ -4,13 +4,20 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { ParentShell } from "@/components/parent-shell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { BookingStatusBadge, Pill } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
 import { formatSlot, formatSlotDate, hm } from "@/lib/format";
+import { slotVisibleForStudent } from "@/lib/makeup-slots";
 import { requestBooking } from "@/lib/parent.functions";
 import { bookingsQuery, leaveSessionsQuery, openSlotsQuery, studentsQuery } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -24,7 +31,9 @@ export const Route = createFileRoute("/_authenticated/book")({
       ...(typeof session === "string" ? { session } : {}),
     };
   },
-  head: () => ({ meta: [{ title: "預約補課｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({
+    meta: [{ title: "預約補課｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }],
+  }),
   component: BookPage,
 });
 
@@ -38,26 +47,43 @@ function BookPage() {
   const slots = useQuery(openSlotsQuery());
   const bookings = useQuery(bookingsQuery());
   const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
-  const request = useAction(requestBooking, "已送出補課申請，請等候老師審核", () => setDialog(null));
+  const request = useAction(requestBooking, "已送出補課申請，請等候老師審核", () =>
+    setDialog(null),
+  );
 
   const active = (students.data ?? []).filter((s) => s.is_active);
   const selected = active.find((s) => s.id === search.student) ?? active[0];
-  const leaves = useQuery({ ...leaveSessionsQuery(selected?.id ?? ""), enabled: selected !== undefined });
+  const leaves = useQuery({
+    ...leaveSessionsQuery(selected?.id ?? ""),
+    enabled: selected !== undefined,
+  });
   const [pickedLeave, setPickedLeave] = useState<string>();
   const takenLeaves = new Set(
-    (bookings.data ?? []).filter((b) => MAKEUP_TAKEN.includes(b.status)).map((b) => b.makeup_for_session_id),
+    (bookings.data ?? [])
+      .filter((b) => MAKEUP_TAKEN.includes(b.status))
+      .map((b) => b.makeup_for_session_id),
   );
   const openLeaves = (leaves.data ?? []).filter((leave) => !takenLeaves.has(leave.id));
   const makeupFor = openLeaves.find((leave) => leave.id === (pickedLeave ?? search.session));
+  // Only slots for the selected student's class are shown; a slot with no class set is open to everyone.
+  // A student with no class set only ever sees slots with no class set.
+  const visibleSlots = (slots.data ?? []).filter((slot) =>
+    slotVisibleForStudent(slot.class_name, selected?.class_name),
+  );
 
   return (
     <ParentShell>
-      <Link to="/home" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        to="/home"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="size-4" aria-hidden />
         返回
       </Link>
       <h1 className="mt-3 font-display text-2xl font-semibold">預約補課</h1>
-      <p className="mt-1 text-sm text-muted-foreground">送出申請不會扣堂，老師確認補課完成後才會扣除堂數。</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        送出申請不會扣堂，老師確認補課完成後才會扣除堂數。
+      </p>
 
       <div className="mt-6">
         {students.isPending || slots.isPending || bookings.isPending ? (
@@ -71,7 +97,10 @@ function BookPage() {
             }}
           />
         ) : !selected ? (
-          <EmptyState title="目前沒有可預約的學生" hint="帳號尚未綁定學生，或學生資料已停用，請聯絡教室老師。" />
+          <EmptyState
+            title="目前沒有可預約的學生"
+            hint="帳號尚未綁定學生，或學生資料已停用，請聯絡教室老師。"
+          />
         ) : (
           <div className="space-y-5">
             {active.length > 1 ? (
@@ -104,6 +133,11 @@ function BookPage() {
                 剩餘 <strong className="font-display text-2xl">{selected.balance}</strong> 堂
               </span>
             </div>
+            {!selected.class_name ? (
+              <p className="text-sm text-muted-foreground">
+                這個孩子尚未設定班級，只會顯示不限班級的補課時段；請聯絡老師設定班級。
+              </p>
+            ) : null}
 
             {openLeaves.length > 0 ? (
               <div>
@@ -124,20 +158,43 @@ function BookPage() {
               </div>
             ) : null}
 
-            {slots.data.length === 0 ? (
-              <EmptyState title="目前沒有開放的補課時段" hint="老師開放新的時段後會顯示在這裡，請稍後再回來查看。" />
+            {visibleSlots.length === 0 ? (
+              slots.data.length > 0 ? (
+                <EmptyState
+                  title="目前沒有符合班級的補課時段"
+                  hint={
+                    selected.class_name
+                      ? `這個孩子是${selected.class_name}，目前開放的時段都不是這個班的，請等老師開放對應班級的時段。`
+                      : "這個孩子尚未設定班級，只會顯示不限班級的時段，請聯絡老師設定班級。"
+                  }
+                />
+              ) : (
+                <EmptyState
+                  title="目前沒有開放的補課時段"
+                  hint="老師開放新的時段後會顯示在這裡，請稍後再回來查看。"
+                />
+              )
             ) : (
               <ul className="space-y-3">
-                {slots.data.map((slot) => {
+                {visibleSlots.map((slot) => {
                   const remaining = slot.capacity - slot.booked_count;
                   const mine = bookings.data.find(
-                    (b) => b.slot_id === slot.id && b.student_id === selected.id && HOLDING.includes(b.status),
+                    (b) =>
+                      b.slot_id === slot.id &&
+                      b.student_id === selected.id &&
+                      HOLDING.includes(b.status),
                   );
                   return (
-                    <li key={slot.id} className="rounded-xl border border-border bg-card px-4 py-4 shadow-soft">
+                    <li
+                      key={slot.id}
+                      className="rounded-xl border border-border bg-card px-4 py-4 shadow-soft"
+                    >
                       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                         <div className="min-w-0">
                           <p className="font-semibold">{formatSlot(slot)}</p>
+                          <p className="mt-1">
+                            <Pill tone="brand">{slot.class_name ?? "不限班級"}</Pill>
+                          </p>
                           {slot.location ? (
                             <p className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">
                               <MapPin className="size-3.5 shrink-0" aria-hidden />
@@ -145,9 +202,15 @@ function BookPage() {
                             </p>
                           ) : null}
                         </div>
-                        {remaining > 0 ? <Pill tone="success">剩 {remaining} 個名額</Pill> : <Pill tone="muted">已額滿</Pill>}
+                        {remaining > 0 ? (
+                          <Pill tone="success">剩 {remaining} 個名額</Pill>
+                        ) : (
+                          <Pill tone="muted">已額滿</Pill>
+                        )}
                       </div>
-                      {slot.note ? <p className="mt-2 text-sm text-muted-foreground">{slot.note}</p> : null}
+                      {slot.note ? (
+                        <p className="mt-2 text-sm text-muted-foreground">{slot.note}</p>
+                      ) : null}
                       <div className="mt-3 flex items-center justify-end gap-2">
                         {mine ? (
                           <>
@@ -161,8 +224,10 @@ function BookPage() {
                             onClick={() =>
                               setDialog({
                                 title: "送出補課申請",
-                                description: `${selected.name}　${formatSlot(slot)}${slot.location ? `　${slot.location}` : ""}${
-                                  makeupFor ? `。補 ${formatSlotDate(makeupFor.class_date)} 請假的課` : ""
+                                description: `${selected.name} ${formatSlot(slot)}${slot.location ? ` ${slot.location}` : ""}${
+                                  makeupFor
+                                    ? `。補 ${formatSlotDate(makeupFor.class_date)} 請假的課`
+                                    : ""
                                 }`,
                                 confirmLabel: "送出申請",
                                 noteLabel: "給老師的備註",
