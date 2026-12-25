@@ -155,6 +155,13 @@
       "when": 1798200875794,
       "tag": "0021_makeup_slots_tighten_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798202985843,
+      "tag": "0022_practice_bookings",
+      "breakpoints": true
     }
   ]
 }

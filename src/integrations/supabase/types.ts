@@ -589,6 +589,171 @@ export type Database = {
           },
         ]
       }
+      practice_bookings: {
+        Row: {
+          booked_at: string
+          booked_by: string | null
+          booking_type: Database["public"]["Enums"]["practice_booking_type"]
+          cancel_note: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          id: string
+          slot_id: string | null
+          status: Database["public"]["Enums"]["practice_booking_status"]
+          student_id: string
+          template_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          booked_at?: string
+          booked_by?: string | null
+          booking_type: Database["public"]["Enums"]["practice_booking_type"]
+          cancel_note?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          id?: string
+          slot_id?: string | null
+          status?: Database["public"]["Enums"]["practice_booking_status"]
+          student_id: string
+          template_id?: string | null
+        }
+        Update: {
+          booked_at?: string
+          booked_by?: string | null
+          booking_type?: Database["public"]["Enums"]["practice_booking_type"]
+          cancel_note?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          id?: string
+          slot_id?: string | null
+          status?: Database["public"]["Enums"]["practice_booking_status"]
+          student_id?: string
+          template_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "practice_bookings_slot_id_fkey"
+            columns: ["slot_id"]
+            isOneToOne: false
+            referencedRelation: "practice_slots"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "practice_bookings_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "practice_bookings_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "practice_slot_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      practice_slot_templates: {
+        Row: {
+          capacity: number
+          class_name: string | null
+          created_at: string
+          created_by: string | null
+          end_time: string
+          id: string
+          is_active: boolean
+          location: string | null
+          start_time: string
+          updated_at: string
+          weekday: number
+        }
+        ComputedFields: never
+        Insert: {
+          capacity: number
+          class_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          end_time: string
+          id?: string
+          is_active?: boolean
+          location?: string | null
+          start_time: string
+          updated_at?: string
+          weekday: number
+        }
+        Update: {
+          capacity?: number
+          class_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          end_time?: string
+          id?: string
+          is_active?: boolean
+          location?: string | null
+          start_time?: string
+          updated_at?: string
+          weekday?: number
+        }
+        Relationships: []
+      }
+      practice_slots: {
+        Row: {
+          booked_count: number
+          capacity: number
+          class_name: string | null
+          created_at: string
+          created_by: string | null
+          end_time: string
+          id: string
+          location: string | null
+          slot_date: string
+          start_time: string
+          status: Database["public"]["Enums"]["practice_slot_status"]
+          template_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          booked_count?: number
+          capacity: number
+          class_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          end_time: string
+          id?: string
+          location?: string | null
+          slot_date: string
+          start_time: string
+          status?: Database["public"]["Enums"]["practice_slot_status"]
+          template_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          booked_count?: number
+          capacity?: number
+          class_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          end_time?: string
+          id?: string
+          location?: string | null
+          slot_date?: string
+          start_time?: string
+          status?: Database["public"]["Enums"]["practice_slot_status"]
+          template_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "practice_slots_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "practice_slot_templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -775,6 +940,10 @@ export type Database = {
           removed: number
         }[]
       }
+      _sync_practice_slot_counts: {
+        Args: { p_slot: string; p_template: string }
+        Returns: undefined
+      }
       admin_cancel_class_session: {
         Args: { p_note: string; p_session: string }
         Returns: undefined
@@ -854,9 +1023,21 @@ export type Database = {
         Args: { p_action: string; p_booking: string; p_note: string }
         Returns: undefined
       }
+      book_practice_recurring: {
+        Args: { p_student_id: string; p_template_id: string }
+        Returns: string
+      }
+      book_practice_slot: {
+        Args: { p_slot_id: string; p_student_id: string }
+        Returns: string
+      }
       bootstrap_first_admin: { Args: { p_user: string }; Returns: boolean }
       cancel_class_leave: { Args: { p_session: string }; Returns: undefined }
       cancel_my_booking: { Args: { p_booking: string }; Returns: undefined }
+      cancel_practice_booking: {
+        Args: { p_booking_id: string; p_note: string }
+        Returns: boolean
+      }
       check_parent_registration: { Args: { p_phone: string }; Returns: boolean }
       claim_parent_invitation: {
         Args: {
@@ -877,6 +1058,25 @@ export type Database = {
       generate_makeup_slots_from_templates: {
         Args: { p_from: string; p_to: string }
         Returns: number
+      }
+      generate_practice_slots_from_templates: {
+        Args: { p_from: string; p_to: string }
+        Returns: number
+      }
+      get_practice_participants: {
+        Args: { p_date: string }
+        Returns: {
+          booking_id: string
+          booking_type: Database["public"]["Enums"]["practice_booking_type"]
+          class_name: string
+          end_time: string
+          location: string
+          slot_id: string
+          start_time: string
+          student_id: string
+          student_name: string
+          template_id: string
+        }[]
       }
       has_role: {
         Args: {
@@ -950,6 +1150,9 @@ export type Database = {
         | "absent"
         | "cancelled"
         | "makeup_completed"
+      practice_booking_status: "confirmed" | "cancelled"
+      practice_booking_type: "one_off" | "recurring"
+      practice_slot_status: "open" | "full" | "cancelled"
       slot_status: "open" | "closed" | "cancelled"
     }
     CompositeTypes: {
@@ -1108,6 +1311,9 @@ export const Constants = {
         "cancelled",
         "makeup_completed",
       ],
+      practice_booking_status: ["confirmed", "cancelled"],
+      practice_booking_type: ["one_off", "recurring"],
+      practice_slot_status: ["open", "full", "cancelled"],
       slot_status: ["open", "closed", "cancelled"],
     },
   },
