@@ -106,6 +106,13 @@
       "when": 1798190660847,
       "tag": "0014_admin_delete_student_and_class_session",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798191243380,
+      "tag": "0015_admin_reset_parent_password",
+      "breakpoints": true
     }
   ]
 }

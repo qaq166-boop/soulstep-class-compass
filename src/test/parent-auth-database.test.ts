@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 // All fixtures live only in embedded in-memory PostgreSQL. Never connects to Lovable Cloud.
@@ -35,10 +36,10 @@ async function fixtureParents() {
   await db.exec(`UPDATE auth.users SET phone_confirmed_at=now() WHERE id IN ('${parentA}','${parentB}');`);
 }
 beforeAll(async () => {
-  db = new PGlite();
+  db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
     CREATE SCHEMA auth; CREATE SCHEMA extensions;
-    CREATE FUNCTION extensions.digest(text,text) RETURNS bytea LANGUAGE sql IMMUTABLE AS $$ SELECT NULL::bytea $$;
+    CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
     CREATE TABLE auth.users(id uuid PRIMARY KEY,phone text UNIQUE,email text,encrypted_password text,phone_confirmed_at timestamptz,raw_app_meta_data jsonb,raw_user_meta_data jsonb);
     CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT (auth.jwt()->>'sub')::uuid $$;
@@ -210,5 +211,65 @@ describe("家長啟用：實際遷移的隔離 PostgreSQL 測試", () => {
     await fixtureParents(); await db.exec(`INSERT INTO public.makeup_slots(id,slot_date,start_time,end_time,capacity) VALUES('${slot}',current_date+1,'14:00','15:00',1);`);
     await claims(parentA); await db.exec(`SELECT public.request_makeup_booking('${slot}','${a1}','')`);
     await expect(db.exec(`SELECT public.request_makeup_booking('${slot}','${a2}','')`)).rejects.toThrow("名額已滿");
+  });
+});
+
+describe("老師重設家長／學員密碼", () => {
+  const newPassword = "new-password-123";
+  async function teacherAccount() {
+    await db.exec(`INSERT INTO auth.users(id,email,encrypted_password) VALUES('${teacher}','teacher@example.invalid','test-hash'); INSERT INTO public.user_roles(user_id,role) VALUES('${teacher}','admin');`);
+  }
+  async function rejected(sql: string, params: unknown[], message: string) {
+    await db.exec("SAVEPOINT expected_error");
+    await expect(db.query(sql, params)).rejects.toThrow(message);
+    await db.exec("ROLLBACK TO SAVEPOINT expected_error");
+  }
+  const matches = async (id: string, password: string) =>
+    (await db.query<{ ok: boolean }>("SELECT encrypted_password = extensions.crypt($2, encrypted_password) AS ok FROM auth.users WHERE id=$1", [id, password])).rows[0]!.ok;
+
+  it("老師可以重設：新密碼可通過驗證、舊密碼失效，並留下重設紀錄", async () => {
+    await fixtureParents(); await teacherAccount(); await claims(teacher);
+    await db.query("SELECT public.admin_reset_parent_password($1,$2)", ["0900-000-001", newPassword]);
+    expect(await matches(parentA, newPassword)).toBe(true);
+    expect(await matches(parentA, "wrong-password-123")).toBe(false);
+    const stored = (await db.query<{ hash: string }>("SELECT encrypted_password AS hash FROM auth.users WHERE id=$1", [parentA])).rows[0]!.hash;
+    expect(stored.startsWith("$2a$10$")).toBe(true);
+    expect((await db.query("SELECT encrypted_password FROM auth.users WHERE id=$1", [parentB])).rows).toEqual([{ encrypted_password: "test-hash" }]);
+    expect((await db.query("SELECT user_id, parent_phone, reset_by FROM public.parent_password_resets")).rows).toEqual([{ user_id: parentA, parent_phone: "886900000001", reset_by: teacher }]);
+    // The children stay linked and the account stays active.
+    expect((await db.query("SELECT count(*)::int AS n FROM public.parent_student_links WHERE parent_user_id=$1", [parentA])).rows).toEqual([{ n: 2 }]);
+  });
+  it("非管理員不能重設任何人的密碼，包含自己的", async () => {
+    await fixtureParents(); await teacherAccount();
+    await claims(parentB); await db.exec("SET LOCAL ROLE authenticated");
+    await rejected("SELECT public.admin_reset_parent_password($1,$2)", ["886900000001", newPassword], "僅限管理員操作");
+    await rejected("SELECT public.admin_reset_parent_password($1,$2)", ["886900000002", newPassword], "僅限管理員操作");
+    await db.exec("RESET ROLE; SET LOCAL ROLE anon");
+    await rejected("SELECT public.admin_reset_parent_password($1,$2)", ["886900000001", newPassword], "permission denied");
+    await db.exec("RESET ROLE");
+    expect((await db.query("SELECT encrypted_password FROM auth.users WHERE id=$1", [parentA])).rows).toEqual([{ encrypted_password: "test-hash" }]);
+  });
+  it("找不到該手機的帳號、手機格式錯誤、密碼太短都會報錯", async () => {
+    await fixtureParents(); await teacherAccount(); await claims(teacher);
+    await rejected("SELECT public.admin_reset_parent_password($1,$2)", ["0900000009", newPassword], "找不到這支手機的家長／學員帳號");
+    await rejected("SELECT public.admin_reset_parent_password($1,$2)", ["12345", newPassword], "請輸入正確的台灣手機號碼");
+    await rejected("SELECT public.admin_reset_parent_password($1,$2)", ["0900000001", "short"], "密碼必須為 12 到 72 個字元");
+    expect((await db.query("SELECT count(*)::int AS n FROM public.parent_password_resets")).rows).toEqual([{ n: 0 }]);
+  });
+  it("其他管道改密碼仍然被擋，也不能偽造重設紀錄來放行", async () => {
+    await fixtureParents(); await teacherAccount();
+    await rejected("UPDATE auth.users SET encrypted_password='attacker-hash' WHERE id=$1", [parentA], "人工核對身分");
+    for (const role of ["authenticated", "service_role"]) {
+      await claims(role === "authenticated" ? teacher : parentA);
+      await db.exec(`SET LOCAL ROLE ${role}`);
+      await rejected("INSERT INTO public.parent_password_resets(user_id,parent_phone,reset_by) VALUES($1,'886900000001',$1)", [parentA], "permission denied");
+      await db.exec("RESET ROLE");
+    }
+    // Another account's reset in the same transaction does not open the door for this one.
+    await claims(teacher);
+    await db.query("SELECT public.admin_reset_parent_password($1,$2)", ["0900000002", newPassword]);
+    await rejected("UPDATE auth.users SET encrypted_password='attacker-hash' WHERE id=$1", [parentA], "人工核對身分");
+    await claims(parentA); await db.exec("SET LOCAL ROLE authenticated");
+    expect((await db.query("SELECT * FROM public.parent_password_resets")).rows).toHaveLength(0);
   });
 });

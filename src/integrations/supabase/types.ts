@@ -455,6 +455,34 @@ export type Database = {
         }
         Relationships: []
       }
+      parent_password_resets: {
+        Row: {
+          created_at: string
+          id: string
+          parent_phone: string
+          reset_by: string
+          txid: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          parent_phone: string
+          reset_by: string
+          txid?: number
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          parent_phone?: string
+          reset_by?: string
+          txid?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       parent_student_links: {
         Row: {
           created_at: string
@@ -740,6 +768,10 @@ export type Database = {
           p_session: string
           p_start: string
         }
+        Returns: undefined
+      }
+      admin_reset_parent_password: {
+        Args: { p_password: string; p_phone: string }
         Returns: undefined
       }
       admin_restore_class_session: {
