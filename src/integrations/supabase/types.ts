@@ -380,6 +380,7 @@ export type Database = {
           class_name: string | null
           created_at: string
           created_by: string | null
+          deleted_at: string | null
           end_time: string
           id: string
           location: string | null
@@ -397,6 +398,7 @@ export type Database = {
           class_name?: string | null
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           end_time: string
           id?: string
           location?: string | null
@@ -413,6 +415,7 @@ export type Database = {
           class_name?: string | null
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           end_time?: string
           id?: string
           location?: string | null
@@ -784,9 +787,17 @@ export type Database = {
         Args: { p_booking: string; p_note: string }
         Returns: undefined
       }
+      admin_delete_class_schedule: {
+        Args: { p_schedule: string }
+        Returns: Json
+      }
       admin_delete_class_session: {
         Args: { p_note: string; p_session: string }
         Returns: undefined
+      }
+      admin_delete_makeup_slot: {
+        Args: { p_note: string; p_slot: string }
+        Returns: Json
       }
       admin_delete_student: {
         Args: { p_note: string; p_student: string }

@@ -141,6 +141,13 @@
       "when": 1798194872036,
       "tag": "0019_makeup_slot_templates_tighten_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798200733510,
+      "tag": "0020_admin_delete_schedule_and_makeup_slot",
+      "breakpoints": true
     }
   ]
 }
