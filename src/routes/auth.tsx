@@ -52,15 +52,19 @@ function AuthPage() {
 
   useEffect(() => {
     let mounted = true;
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!mounted) return;
-      setSessionChecked(true);
-      if (data.session) void supabase.rpc("parent_password_session").then(({ data: allowed }) => {
-        if (allowed === true) void navigate({ to: "/home", replace: true });
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!mounted) return;
+        setSessionChecked(true);
+        if (data.session)
+          void supabase.rpc("parent_password_session").then(({ data: allowed }) => {
+            if (allowed === true) void navigate({ to: "/home", replace: true });
+          });
+      })
+      .catch(() => {
+        if (mounted) setSessionChecked(true);
       });
-    }).catch(() => {
-      if (mounted) setSessionChecked(true);
-    });
     return () => {
       mounted = false;
     };
@@ -69,9 +73,10 @@ function AuthPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
 
-    const parsed = mode === "signin"
-      ? parentSignIn.safeParse({ phone: phoneInput, password })
-      : parentSignUp.safeParse({ phone: phoneInput, password, confirmPassword });
+    const parsed =
+      mode === "signin"
+        ? parentSignIn.safeParse({ phone: phoneInput, password })
+        : parentSignUp.safeParse({ phone: phoneInput, password, confirmPassword });
 
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "請檢查輸入內容");
@@ -105,11 +110,7 @@ function AuthPage() {
         }
       }
 
-      const result = await signInParent(
-        supabase.auth,
-        parsed.data.phone,
-        parsed.data.password,
-      );
+      const result = await signInParent(supabase.auth, parsed.data.phone, parsed.data.password);
 
       if (result.error) {
         setError(
@@ -176,26 +177,30 @@ function AuthPage() {
             }}
           >
             <TabsList className="grid h-auto w-full grid-cols-2">
-              <TabsTrigger value="signin" disabled={busy}>登入</TabsTrigger>
-              <TabsTrigger
-                value="signup"
-                disabled={busy}
-                className="whitespace-normal"
-              >
+              <TabsTrigger value="signin" disabled={busy}>
+                登入
+              </TabsTrigger>
+              <TabsTrigger value="signup" disabled={busy} className="whitespace-normal">
                 首次註冊
               </TabsTrigger>
             </TabsList>
           </Tabs>
 
-          <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
+          {/* The phone field must never receive the teacher's saved email credential:
+            it is a phone number, not an email address, and the teacher login on this
+            origin already saves an email credential. autoComplete="off" on the form and
+            the phone field, plus field names that differ from the teacher form, keep
+            password managers from treating this as the site's username field. */}
+          <form onSubmit={submit} className="mt-5 space-y-4" noValidate autoComplete="off">
             <div>
-              <Label htmlFor="phone">手機號碼</Label>
+              <Label htmlFor="parent-phone">手機號碼</Label>
               <Input
-                id="phone"
+                id="parent-phone"
+                name="parent-phone"
                 className="mt-1.5 h-12 text-lg"
                 type="tel"
                 inputMode="tel"
-                autoComplete="tel"
+                autoComplete="off"
                 placeholder="0912 345 678"
                 value={phoneInput}
                 maxLength={30}
@@ -206,9 +211,10 @@ function AuthPage() {
 
             {mode === "signup" && (
               <div>
-                <Label htmlFor="invitation-code">老師提供的邀請碼</Label>
+                <Label htmlFor="parent-invitation-code">老師提供的邀請碼</Label>
                 <Input
-                  id="invitation-code"
+                  id="parent-invitation-code"
+                  name="parent-invitation-code"
                   className="mt-1.5 h-12"
                   type="text"
                   autoComplete="off"
@@ -224,11 +230,10 @@ function AuthPage() {
             )}
 
             <div>
-              <Label htmlFor="password">
-                {mode === "signup" ? "設定密碼" : "密碼"}
-              </Label>
+              <Label htmlFor="parent-password">{mode === "signup" ? "設定密碼" : "密碼"}</Label>
               <Input
-                id="password"
+                id="parent-password"
+                name="parent-password"
                 className="mt-1.5 h-12"
                 type={showPassword ? "text" : "password"}
                 autoComplete={mode === "signup" ? "new-password" : "current-password"}
@@ -254,9 +259,10 @@ function AuthPage() {
 
             {mode === "signup" && (
               <div>
-                <Label htmlFor="confirm-password">再次輸入密碼</Label>
+                <Label htmlFor="parent-confirm-password">再次輸入密碼</Label>
                 <Input
-                  id="confirm-password"
+                  id="parent-confirm-password"
+                  name="parent-confirm-password"
                   className="mt-1.5 h-12"
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
@@ -274,11 +280,7 @@ function AuthPage() {
               disabled={busy || !sessionChecked}
               className="h-12 w-full bg-brand text-base text-brand-foreground hover:bg-brand/90"
             >
-              {busy
-                ? "處理中…"
-                : mode === "signin"
-                  ? "以手機與密碼登入"
-                  : "建立帳號"}
+              {busy ? "處理中…" : mode === "signin" ? "以手機與密碼登入" : "建立帳號"}
             </Button>
 
             {mode === "signin" && (

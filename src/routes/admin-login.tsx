@@ -114,7 +114,10 @@ function AdminLoginPage() {
             </div>
           ) : (
             <form onSubmit={submit} className="mt-5 space-y-4" noValidate>
-              <Tabs value={mode} onValueChange={(v) => setMode(v === "signup" ? "signup" : "signin")}>
+              <Tabs
+                value={mode}
+                onValueChange={(v) => setMode(v === "signup" ? "signup" : "signin")}
+              >
                 <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="signin">登入</TabsTrigger>
                   <TabsTrigger value="signup">建立帳號</TabsTrigger>
@@ -129,6 +132,7 @@ function AdminLoginPage() {
                 <Label htmlFor="email">電子郵件</Label>
                 <Input
                   id="email"
+                  name="email"
                   className="mt-1.5 h-11"
                   type="email"
                   autoComplete="email"
@@ -143,6 +147,7 @@ function AdminLoginPage() {
                 <Label htmlFor="password">密碼</Label>
                 <Input
                   id="password"
+                  name="password"
                   className="mt-1.5 h-11"
                   type="password"
                   autoComplete={mode === "signin" ? "current-password" : "new-password"}
