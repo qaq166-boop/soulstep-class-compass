@@ -680,6 +680,13 @@ export type Database = {
         Args: { p_actor: string; p_student: string }
         Returns: boolean
       }
+      _sync_class_sessions: {
+        Args: { p_day: string; p_replace: boolean; p_student: string }
+        Returns: {
+          added: number
+          removed: number
+        }[]
+      }
       admin_cancel_class_session: {
         Args: { p_note: string; p_session: string }
         Returns: undefined
@@ -709,6 +716,10 @@ export type Database = {
           p_status: Database["public"]["Enums"]["attendance_status"]
         }
         Returns: undefined
+      }
+      admin_regenerate_class_sessions: {
+        Args: { p_day: string; p_student: string }
+        Returns: Json
       }
       admin_reschedule_class_session: {
         Args: {

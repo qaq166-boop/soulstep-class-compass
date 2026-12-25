@@ -24,7 +24,12 @@ export const saveStudent = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const fields = { name: data.name, class_name: data.className || null, is_active: data.isActive, plan: data.plan };
+    const fields = {
+      name: data.name,
+      class_name: data.className || null,
+      is_active: data.isActive,
+      plan: data.plan,
+    };
     const id = data.id;
     return runAdminAction(supabase, userId, () =>
       id
@@ -36,9 +41,7 @@ export const saveStudent = createServerFn({ method: "POST" })
 /** Admin-only: generate a single-use parent invitation code valid for 48 hours. */
 export const createParentInvitation = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) =>
-    z.object({ phone: z.string().trim().max(30) }).parse(d),
-  )
+  .inputValidator((d) => z.object({ phone: z.string().trim().max(30) }).parse(d))
   .handler(async ({ data, context }) => {
     const phone = normalizeTaiwanMobile(data.phone);
     if (!phone) {
@@ -69,9 +72,7 @@ export const createParentInvitation = createServerFn({ method: "POST" })
     }
 
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const code = Array.from(randomBytes(10), (byte) =>
-      alphabet[byte & 31],
-    ).join("");
+    const code = Array.from(randomBytes(10), (byte) => alphabet[byte & 31]).join("");
     const codeHash = createHash("sha256").update(code).digest("hex");
 
     const { error } = await supabaseAdmin.rpc("create_parent_invitation", {
@@ -118,20 +119,33 @@ export const addParentLink = createServerFn({ method: "POST" })
 
 export const updateParentLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data) => z.object({ id: z.uuid(), phone: z.string().max(30), relationship: z.string().trim().max(30) }).parse(data))
+  .inputValidator((data) =>
+    z
+      .object({ id: z.uuid(), phone: z.string().max(30), relationship: z.string().trim().max(30) })
+      .parse(data),
+  )
   .handler(async ({ data, context }): Promise<ActionResult> => {
     const phone = normalizeTaiwanMobile(data.phone);
     if (!phone) return { ok: false, error: "請輸入正確的台灣手機號碼" };
-    return runAdminAction(context.supabase, context.userId, () => context.supabase.from("parent_student_links")
-      .update({ parent_phone: phone, relationship: data.relationship || null }).eq("id", data.id));
+    return runAdminAction(context.supabase, context.userId, () =>
+      context.supabase
+        .from("parent_student_links")
+        .update({ parent_phone: phone, relationship: data.relationship || null })
+        .eq("id", data.id),
+    );
   });
 
 export const setParentAccess = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => z.object({ userId: z.uuid(), suspended: z.boolean() }).parse(data))
-  .handler(async ({ data, context }) => runAdminAction(context.supabase, context.userId, () => context.supabase
-    .from("parent_account_access").update({ status: data.suspended ? "suspended" : "active", updated_by: context.userId }).eq("user_id", data.userId)));
-
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase
+        .from("parent_account_access")
+        .update({ status: data.suspended ? "suspended" : "active", updated_by: context.userId })
+        .eq("user_id", data.userId),
+    ),
+  );
 
 export const removeParentLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -169,7 +183,10 @@ export const reverseTransaction = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id: z.uuid(), note }).parse(d))
   .handler(async ({ data, context }) =>
     runAdminAction(context.supabase, context.userId, () =>
-      context.supabase.rpc("admin_reverse_transaction", { p_transaction: data.id, p_note: data.note }),
+      context.supabase.rpc("admin_reverse_transaction", {
+        p_transaction: data.id,
+        p_note: data.note,
+      }),
     ),
   );
 
@@ -288,32 +305,45 @@ export const setScheduleActive = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id: z.uuid(), isActive: z.boolean() }).parse(d))
   .handler(async ({ data, context }) =>
     runAdminAction(context.supabase, context.userId, () =>
-      context.supabase.from("student_class_schedules").update({ is_active: data.isActive }).eq("id", data.id),
+      context.supabase
+        .from("student_class_schedules")
+        .update({ is_active: data.isActive })
+        .eq("id", data.id),
     ),
   );
 
 /** Creates the classes of the billing period that contains each given day; classes that already exist are left as they are. */
+/** Rebuilds one period from the fixed times that are active now; the database keeps every class that already has history. */
 export const generateSessions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ studentId: z.uuid(), days: z.array(z.iso.date()).min(1).max(2) }).parse(d))
-  .handler(async ({ data, context }): Promise<{ ok: true; count: number } | { ok: false; error: string }> => {
-    let count = 0;
-    const result = await runAdminAction(context.supabase, context.userId, async () => {
-      let response = await context.supabase.rpc("generate_class_sessions", { p_student: data.studentId, p_month: data.days[0]! });
-      count = response.data ?? 0;
-      for (const day of data.days.slice(1)) {
-        if (response.error) break;
-        response = await context.supabase.rpc("generate_class_sessions", { p_student: data.studentId, p_month: day });
-        count += response.data ?? 0;
-      }
-      return response;
-    });
-    return result.ok ? { ok: true, count } : result;
-  });
+  .inputValidator((d) => z.object({ studentId: z.uuid(), day: z.iso.date() }).parse(d))
+  .handler(
+    async ({
+      data,
+      context,
+    }): Promise<{ ok: true; added: number; removed: number } | { ok: false; error: string }> => {
+      let added = 0;
+      let removed = 0;
+      const result = await runAdminAction(context.supabase, context.userId, async () => {
+        const response = await context.supabase.rpc("admin_regenerate_class_sessions", {
+          p_student: data.studentId,
+          p_day: data.day,
+        });
+        const counts = z
+          .object({ added: z.number(), removed: z.number() })
+          .safeParse(response.data);
+        if (counts.success) ({ added, removed } = counts.data);
+        return response;
+      });
+      return result.ok ? { ok: true, added, removed } : result;
+    },
+  );
 
 export const markClassAttendance = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ id: z.uuid(), status: z.enum(["attended", "absent"]), note }).parse(d))
+  .inputValidator((d) =>
+    z.object({ id: z.uuid(), status: z.enum(["attended", "absent"]), note }).parse(d),
+  )
   .handler(async ({ data, context }) =>
     runAdminAction(context.supabase, context.userId, () =>
       context.supabase.rpc("admin_mark_class_attendance", {
@@ -345,7 +375,14 @@ export const restoreClassSession = createServerFn({ method: "POST" })
 export const rescheduleClassSession = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({ id: z.uuid(), startTime: time, endTime: time, location: z.string().trim().max(100) }).parse(d),
+    z
+      .object({
+        id: z.uuid(),
+        startTime: time,
+        endTime: time,
+        location: z.string().trim().max(100),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }): Promise<ActionResult> => {
     if (data.endTime <= data.startTime) return { ok: false, error: "結束時間必須晚於開始時間" };
@@ -364,7 +401,14 @@ const rule = z.number().int().min(0).max(10);
 export const updateSettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) =>
-    z.object({ makeupCompletion: rule, noShow: rule, cancellation: rule, smsActivationEnabled: z.boolean() }).parse(d),
+    z
+      .object({
+        makeupCompletion: rule,
+        noShow: rule,
+        cancellation: rule,
+        smsActivationEnabled: z.boolean(),
+      })
+      .parse(d),
   )
   .handler(async ({ data, context }) =>
     runAdminAction(context.supabase, context.userId, () =>
@@ -380,8 +424,6 @@ export const updateSettings = createServerFn({ method: "POST" })
         .eq("id", true),
     ),
   );
-
-
 
 export const getSetupStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

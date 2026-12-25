@@ -85,6 +85,13 @@
       "when": 1798178038535,
       "tag": "0011_billing_period_29_to_28",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798181329699,
+      "tag": "0012_regenerate_period_sessions",
+      "breakpoints": true
     }
   ]
 }

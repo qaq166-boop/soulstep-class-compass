@@ -4,11 +4,31 @@ import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { TableCard } from "@/components/admin-shell";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/states";
@@ -83,7 +103,7 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
         {plan === "quarterly"
           ? "季費：一季是三期（例如 12/29–3/28），課表依這裡的設定產生，一季只取前十二個上課日（多組固定時間時合在一起算，依日期先後取十二堂）；季中加入只算生效日之後的上課日。"
           : "月費：一期是每月 29 號到下個月 28 號，課表依這裡的設定產生，一期只取前四個上課日（多組固定時間時合在一起算，依日期先後取四堂）。"}
-        修改不會改動已經產生的課；換時段時請停用舊的、新增一組，並把生效日設為下一期的開始日（29 號）。
+        換時段時請停用舊的、新增一組並填生效日，再按下方的「產生本期課表」：尚未上課的舊時段課會換成新時段，已上課、已請假或已補課的課不會變動。
       </p>
       {schedules.isPending ? (
         <LoadingRows rows={1} />
@@ -94,14 +114,23 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
           {schedules.data.map((schedule) => (
-            <li key={schedule.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3">
+            <li
+              key={schedule.id}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3"
+            >
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 font-medium">
-                  每週{WEEKDAY_NAMES[schedule.weekday] ?? "?"} {hm(schedule.start_time)}–{hm(schedule.end_time)}
-                  {schedule.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}
+                  每週{WEEKDAY_NAMES[schedule.weekday] ?? "?"} {hm(schedule.start_time)}–
+                  {hm(schedule.end_time)}
+                  {schedule.is_active ? (
+                    <Pill tone="success">啟用中</Pill>
+                  ) : (
+                    <Pill tone="muted">已停用</Pill>
+                  )}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {schedule.location ?? "未填地點"}・{formatSlotDate(schedule.effective_from)} 起生效
+                  {schedule.location ?? "未填地點"}・{formatSlotDate(schedule.effective_from)}{" "}
+                  起生效
                 </p>
               </div>
               <Button
@@ -126,7 +155,14 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
           if (endTime <= startTime) return setError("結束時間必須晚於開始時間");
           if (!effectiveFrom) return setError("請填寫生效日");
           setError(undefined);
-          add.mutate({ studentId, weekday: Number(weekday), startTime, endTime, location: location.trim(), effectiveFrom });
+          add.mutate({
+            studentId,
+            weekday: Number(weekday),
+            startTime,
+            endTime,
+            location: location.trim(),
+            effectiveFrom,
+          });
         }}
       >
         <div className="min-w-0">
@@ -146,19 +182,43 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
         </div>
         <div className="min-w-0">
           <Label htmlFor="schedule-start">開始時間</Label>
-          <Input id="schedule-start" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+          <Input
+            id="schedule-start"
+            className="mt-1.5 block w-full min-w-0 max-w-full appearance-none"
+            type="time"
+            value={startTime}
+            onChange={(e) => setStartTime(e.target.value)}
+          />
         </div>
         <div className="min-w-0">
           <Label htmlFor="schedule-end">結束時間</Label>
-          <Input id="schedule-end" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+          <Input
+            id="schedule-end"
+            className="mt-1.5 block w-full min-w-0 max-w-full appearance-none"
+            type="time"
+            value={endTime}
+            onChange={(e) => setEndTime(e.target.value)}
+          />
         </div>
         <div className="min-w-0">
           <Label htmlFor="schedule-location">地點（選填）</Label>
-          <Input id="schedule-location" className="mt-1.5" value={location} maxLength={100} onChange={(e) => setLocation(e.target.value)} />
+          <Input
+            id="schedule-location"
+            className="mt-1.5"
+            value={location}
+            maxLength={100}
+            onChange={(e) => setLocation(e.target.value)}
+          />
         </div>
         <div className="min-w-0">
           <Label htmlFor="schedule-from">生效日</Label>
-          <Input id="schedule-from" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+          <Input
+            id="schedule-from"
+            className="mt-1.5 block w-full min-w-0 max-w-full appearance-none"
+            type="date"
+            value={effectiveFrom}
+            onChange={(e) => setEffectiveFrom(e.target.value)}
+          />
         </div>
         <div className="min-w-0 sm:col-span-2">
           <FieldError message={error} />
@@ -171,7 +231,13 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
   );
 }
 
-function RescheduleDialog({ session, onClose }: { session: AdminSession | null; onClose: () => void }) {
+function RescheduleDialog({
+  session,
+  onClose,
+}: {
+  session: AdminSession | null;
+  onClose: () => void;
+}) {
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [location, setLocation] = useState("");
@@ -194,27 +260,48 @@ function RescheduleDialog({ session, onClose }: { session: AdminSession | null; 
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              if (!startTime || !endTime || endTime <= startTime) return setError("結束時間必須晚於開始時間");
+              if (!startTime || !endTime || endTime <= startTime)
+                return setError("結束時間必須晚於開始時間");
               setError(undefined);
               save.mutate({ id: session.id, startTime, endTime, location: location.trim() });
             }}
           >
             <DialogHeader>
               <DialogTitle>調整單堂時間</DialogTitle>
-              <DialogDescription>{formatSlotDate(session.class_date)}。只改這一堂，不影響固定上課時間與其他堂。</DialogDescription>
+              <DialogDescription>
+                {formatSlotDate(session.class_date)}。只改這一堂，不影響固定上課時間與其他堂。
+              </DialogDescription>
             </DialogHeader>
             <div className="my-4 grid grid-cols-2 gap-3">
               <div className="min-w-0">
                 <Label htmlFor="session-start">開始時間</Label>
-                <Input id="session-start" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                <Input
+                  id="session-start"
+                  className="mt-1.5 block w-full min-w-0 max-w-full appearance-none"
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                />
               </div>
               <div className="min-w-0">
                 <Label htmlFor="session-end">結束時間</Label>
-                <Input id="session-end" className="mt-1.5 block w-full min-w-0 max-w-full appearance-none" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+                <Input
+                  id="session-end"
+                  className="mt-1.5 block w-full min-w-0 max-w-full appearance-none"
+                  type="time"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                />
               </div>
               <div className="col-span-2">
                 <Label htmlFor="session-location">地點（選填）</Label>
-                <Input id="session-location" className="mt-1.5" value={location} maxLength={100} onChange={(e) => setLocation(e.target.value)} />
+                <Input
+                  id="session-location"
+                  className="mt-1.5"
+                  value={location}
+                  maxLength={100}
+                  onChange={(e) => setLocation(e.target.value)}
+                />
                 <FieldError message={error} />
               </div>
             </div>
@@ -260,13 +347,20 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
           </TableHeader>
           <TableBody>
             {sessions.map((session) => {
-              const label = `${session.student?.name ?? ""} ${formatSlotDate(session.class_date)}`.trim();
+              const label =
+                `${session.student?.name ?? ""} ${formatSlotDate(session.class_date)}`.trim();
               const open = session.status === "scheduled" || isLeave(session.status);
               const due = session.class_date <= today;
               return (
                 <TableRow key={session.id}>
-                  {showStudent ? <TableCell className="font-medium whitespace-nowrap">{session.student?.name ?? "—"}</TableCell> : null}
-                  <TableCell className="whitespace-nowrap">{formatSlotDate(session.class_date)}</TableCell>
+                  {showStudent ? (
+                    <TableCell className="font-medium whitespace-nowrap">
+                      {session.student?.name ?? "—"}
+                    </TableCell>
+                  ) : null}
+                  <TableCell className="whitespace-nowrap">
+                    {formatSlotDate(session.class_date)}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap">
                     <p>
                       {hm(session.start_time)}–{hm(session.end_time)}
@@ -274,7 +368,9 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
                     <p className="text-xs text-muted-foreground">{session.location ?? ""}</p>
                   </TableCell>
                   <TableCell>
-                    <Pill tone={STATUS_TONE[session.status]}>{SESSION_STATUS_LABEL[session.status]}</Pill>
+                    <Pill tone={STATUS_TONE[session.status]}>
+                      {SESSION_STATUS_LABEL[session.status]}
+                    </Pill>
                   </TableCell>
                   <TableCell className="min-w-32 text-sm text-muted-foreground">
                     {session.leave_reason ? <p>請假原因：{session.leave_reason}</p> : null}
@@ -291,7 +387,8 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
                               title: "登記到課？",
                               description: `${label}。到課會扣 1 堂，並寫入堂數異動紀錄。`,
                               confirmLabel: "到課，扣 1 堂",
-                              onConfirm: (note) => mark.mutate({ id: session.id, status: "attended", note }),
+                              onConfirm: (note) =>
+                                mark.mutate({ id: session.id, status: "attended", note }),
                             })
                           }
                         >
@@ -307,7 +404,8 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
                               title: "登記未到？",
                               description: `${label}。未到只留紀錄，不扣堂。`,
                               confirmLabel: "登記未到",
-                              onConfirm: (note) => mark.mutate({ id: session.id, status: "absent", note }),
+                              onConfirm: (note) =>
+                                mark.mutate({ id: session.id, status: "absent", note }),
                             })
                           }
                         >
@@ -316,7 +414,11 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
                       ) : null}
                       {open ? (
                         <>
-                          <Button size="sm" variant="outline" onClick={() => setRescheduling(session)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setRescheduling(session)}
+                          >
                             調整時間
                           </Button>
                           <Button
@@ -337,7 +439,9 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
                           </Button>
                         </>
                       ) : null}
-                      {session.status === "cancelled" || session.status === "absent" || isLeave(session.status) ? (
+                      {session.status === "cancelled" ||
+                      session.status === "absent" ||
+                      isLeave(session.status) ? (
                         <Button
                           size="sm"
                           variant="ghost"
@@ -362,7 +466,11 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
           </TableBody>
         </Table>
       </TableCard>
-      <NoteDialog config={dialog} pending={mark.isPending || cancel.isPending || restore.isPending} onClose={close} />
+      <NoteDialog
+        config={dialog}
+        pending={mark.isPending || cancel.isPending || restore.isPending}
+        onClose={close}
+      />
       <RescheduleDialog session={rescheduling} onClose={() => setRescheduling(null)} />
     </>
   );
@@ -372,25 +480,25 @@ export function MonthSessions({ studentId, plan }: { studentId: string; plan: Bi
   const [month, setMonth] = useState(currentMonthInTaipei);
   const sessions = useQuery(sessionsQuery(studentId, month));
   const queryClient = useQueryClient();
+  const isCurrent = month === currentMonthInTaipei();
+  // The period shown and regenerated: the one current today, or the one the viewed month's first day falls in.
+  const periodDay = isCurrent ? todayInTaipei() : monthBounds(month).first;
+  const period = periodBounds(plan, periodDay);
   const generateCall = useServerFn(generateSessions);
   const generate = useMutation({
     mutationFn: async () => {
-      // This month: the period that is current today. Another month: the periods that month falls in.
-      const bounds = monthBounds(month);
-      const days = month === currentMonthInTaipei() ? [todayInTaipei()] : [bounds.first, bounds.last];
-      const result = await generateCall({ data: { studentId, days } });
+      const result = await generateCall({ data: { studentId, day: periodDay } });
       if (!result.ok) throw new Error(result.error);
-      return result.count;
+      return result;
     },
-    onSuccess: async (count) => {
-      if (count > 0) toast.success(`已產生 ${count} 堂課`);
-      else toast.info("沒有新的課需要產生：課表已存在，或固定上課時間在這一期沒有符合的日期");
+    onSuccess: async ({ added, removed }) => {
+      if (added > 0 || removed > 0)
+        toast.success(`已依目前的固定上課時間更新課表：新增 ${added} 堂、移除 ${removed} 堂`);
+      else toast.info("課表已經符合目前的固定上課時間，沒有需要變動的課");
       await queryClient.invalidateQueries();
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "課表產生失敗"),
   });
-  const isCurrent = month === currentMonthInTaipei();
-  const period = periodBounds(plan);
 
   return (
     <section className="space-y-3">
@@ -401,16 +509,28 @@ export function MonthSessions({ studentId, plan }: { studentId: string; plan: Bi
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
-        {plan === "quarterly" ? "本季" : "本期"}：{formatSlotDate(period.start)}–{formatSlotDate(period.end)}（{PLAN_CLASSES[plan]} 堂）。下方依月份顯示，堂數以期別計算。
+        {plan === "quarterly" ? (isCurrent ? "本季" : "這一季") : isCurrent ? "本期" : "這一期"}：
+        {formatSlotDate(period.start)}–{formatSlotDate(period.end)}（{PLAN_CLASSES[plan]}{" "}
+        堂）。下方依月份顯示，堂數以期別計算；按鈕會依目前啟用的固定上課時間重新產生這一期，已上課、已請假、已補課、已取消與今天以前的課不會變動，尚未上課且不符合的課會被取代。
       </p>
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="icon" aria-label="上個月" onClick={() => setMonth((value) => shiftMonth(value, -1))}>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="上個月"
+          onClick={() => setMonth((value) => shiftMonth(value, -1))}
+        >
           <ChevronLeft aria-hidden />
         </Button>
         <p className="min-w-28 text-center font-medium" aria-live="polite">
           {monthLabel(month)}
         </p>
-        <Button variant="outline" size="icon" aria-label="下個月" onClick={() => setMonth((value) => shiftMonth(value, 1))}>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="下個月"
+          onClick={() => setMonth((value) => shiftMonth(value, 1))}
+        >
           <ChevronRight aria-hidden />
         </Button>
       </div>
@@ -419,7 +539,10 @@ export function MonthSessions({ studentId, plan }: { studentId: string; plan: Bi
       ) : sessions.isError ? (
         <ErrorState onRetry={() => void sessions.refetch()} />
       ) : sessions.data.length === 0 ? (
-        <EmptyState title="這個月還沒有課表" hint="設定固定上課時間後，按上方按鈕建立這一期的課。已存在的課不會重複產生。" />
+        <EmptyState
+          title="這個月還沒有課表"
+          hint="設定固定上課時間後，按上方按鈕建立這一期的課。重複按不會重複加課。"
+        />
       ) : (
         <SessionTable sessions={sessions.data} />
       )}
