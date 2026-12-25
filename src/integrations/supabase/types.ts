@@ -515,6 +515,45 @@ export type Database = {
         }
         Relationships: []
       }
+      parent_line_link_codes: {
+        Row: {
+          code: string
+          created_at: string
+          expires_at: string
+          id: string
+          parent_user_id: string
+          revoked_at: string | null
+          used_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          parent_user_id: string
+          revoked_at?: string | null
+          used_at?: string | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          parent_user_id?: string
+          revoked_at?: string | null
+          used_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parent_line_link_codes_parent_user_id_fkey"
+            columns: ["parent_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       parent_password_resets: {
         Row: {
           created_at: string
@@ -847,6 +886,7 @@ export type Database = {
           created_by: string | null
           id: string
           is_active: boolean
+          line_user_id: string | null
           name: string
           plan: Database["public"]["Enums"]["billing_plan"]
           plan_period_start: string | null
@@ -861,6 +901,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           is_active?: boolean
+          line_user_id?: string | null
           name: string
           plan?: Database["public"]["Enums"]["billing_plan"]
           plan_period_start?: string | null
@@ -874,6 +915,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           is_active?: boolean
+          line_user_id?: string | null
           name?: string
           plan?: Database["public"]["Enums"]["billing_plan"]
           plan_period_start?: string | null
