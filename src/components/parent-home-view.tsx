@@ -51,9 +51,10 @@ type Props = {
 /**
  * A student's remaining/used classes for the viewed month's billing period, counted from that period's
  * sessions so they match the calendar. Monthly shows the single period ending in the viewed month;
- * quarterly shows the whole quarter. While the period's sessions load, a dash is shown instead of the
- * stored global counters, so the next period's numbers never flash in. Demo pages have no sessions and
- * keep showing the demo student's stored numbers.
+ * quarterly shows the whole quarter. The remaining never exceeds the global balance, so the display
+ * never promises more than attendance can deduct. While the period's sessions load, a dash is shown
+ * instead of the stored global counters, so the next period's numbers never flash in. Demo pages have
+ * no sessions and keep showing the demo student's stored numbers.
  */
 function PeriodCountBoxes({
   student,
@@ -65,7 +66,13 @@ function PeriodCountBoxes({
   demo: boolean;
 }) {
   const bounds = periodBoundsForMonth(student.plan, month);
-  const { counts, isError } = usePeriodCounts(student.id, student.plan, bounds, !demo);
+  const { counts, isError } = usePeriodCounts(
+    student.id,
+    student.plan,
+    bounds,
+    !demo,
+    student.balance,
+  );
   // Demo pages have no sessions; a failed load also falls back to the stored global counters.
   const remaining = demo || isError ? student.balance : (counts?.remaining ?? null);
   const used = demo || isError ? student.used_classes : (counts?.used ?? null);

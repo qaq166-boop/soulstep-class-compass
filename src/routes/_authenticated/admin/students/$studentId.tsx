@@ -377,9 +377,11 @@ function ParentLinks({ studentId }: { studentId: string }) {
 /**
  * The student's remaining/used classes for the current billing period, counted from the period's
  * sessions — the same numbers the parent page shows, so the two views agree. Monthly is the single
- * 29th–28th period containing today; quarterly is the whole quarter. While the sessions load a dash
+ * 29th–28th period containing today; quarterly is the whole quarter. The remaining never exceeds the
+ * global balance: deductions draw from that ledger, so a student whose balance was never topped up
+ * shows 0 remaining even though the plan grants classes this period. While the sessions load a dash
  * is shown; a failed load falls back to the stored global counters. The global balance stays visible
- * below: it is the ledger the 登記堂數異動 feature adjusts, and manual top-ups do not count into the
+ * below: it is the ledger the 登記堂數異動 feature adjusts, and manual top-ups do not add to the
  * period's sessions.
  */
 function TeacherPeriodCounts({
@@ -391,7 +393,13 @@ function TeacherPeriodCounts({
   bounds: { start: string; end: string };
   onAdjust: () => void;
 }) {
-  const { counts, isError } = usePeriodCounts(student.id, student.plan, bounds);
+  const { counts, isError } = usePeriodCounts(
+    student.id,
+    student.plan,
+    bounds,
+    true,
+    student.balance,
+  );
   const remaining = isError ? student.balance : (counts?.remaining ?? null);
   const used = isError ? student.used_classes : (counts?.used ?? null);
   return (
@@ -414,7 +422,7 @@ function TeacherPeriodCounts({
       </div>
       <p className="text-xs text-muted-foreground">
         帳面總餘額 {student.balance} 堂・總已用 {student.used_classes}{" "}
-        堂（登記堂數異動調整後的總帳；本期堂數按實際上課計算，手動加堂不會算進本期）
+        堂（登記堂數異動調整後的總帳；本期堂數按實際上課計算，不超過帳面總餘額；手動加堂不會算進本期）
       </p>
     </section>
   );

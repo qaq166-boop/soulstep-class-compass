@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
+  capCountsByBalance,
   periodBounds,
   periodBoundsForMonth,
   periodClassCounts,
@@ -167,6 +168,88 @@ describe("老師頁堂數：顯示本期堂數，和家長頁算出來的一樣"
       remaining: 10,
     });
     expect(parentCounts).toEqual(teacherCounts);
+  });
+
+  it("顯示的剩餘堂數不超過帳面餘額：本期剩餘以帳面餘額為上限", async () => {
+    // 回報的案例：季費測試學生本季 9/29–12/28，一堂都還沒上（本期剩 12），但帳面餘額是 0
+    // （建學生時是 0 堂、還沒加過堂），所以顯示必須是 0 剩 0 用，而不是 12 剩。
+    const thisQuarter = periodBounds("quarterly", "2026-12-25");
+    expect(thisQuarter).toEqual({ start: "2026-09-29", end: "2026-12-28" });
+    const thisQuarterCounts = periodClassCounts(
+      "quarterly",
+      await sessionsInRange(b1, thisQuarter.start, thisQuarter.end),
+      thisQuarter,
+    );
+    expect(thisQuarterCounts).toEqual({
+      start: "2026-09-29",
+      end: "2026-12-28",
+      total: 12,
+      used: 0,
+      remaining: 12,
+    });
+    expect(capCountsByBalance(thisQuarterCounts, 0)).toEqual({
+      ...thisQuarterCounts,
+      remaining: 0,
+    });
+
+    // 小黑 12 月：本期 4 堂都用完了（本期剩 0），帳面餘額 3 堂，顯示仍是 0 剩 4 用。
+    const decBounds = periodBounds("monthly", "2026-12-25");
+    await seedSession("2026-12-05", "attended");
+    await seedSession("2026-12-12", "attended");
+    await seedSession("2026-12-19", "attended");
+    await seedSession("2026-12-26", "makeup_completed");
+    const decCounts = periodClassCounts(
+      "monthly",
+      await sessionsInRange(a1, decBounds.start, decBounds.end),
+      decBounds,
+    );
+    expect(decCounts).toEqual({
+      start: "2026-11-29",
+      end: "2026-12-28",
+      total: 4,
+      used: 4,
+      remaining: 0,
+    });
+    expect(capCountsByBalance(decCounts, 3)).toEqual({ ...decCounts, remaining: 0 });
+
+    // 1 月：只用 1 堂（本期剩 3），帳面餘額 3 堂，顯示 3 剩 1 用，上限沒有扣掉任何一堂。
+    const janBounds = periodBounds("monthly", "2027-01-15");
+    await seedSession("2027-01-02", "attended");
+    const janCounts = periodClassCounts(
+      "monthly",
+      await sessionsInRange(a1, janBounds.start, janBounds.end),
+      janBounds,
+    );
+    expect(janCounts).toEqual({
+      start: "2026-12-29",
+      end: "2027-01-28",
+      total: 4,
+      used: 1,
+      remaining: 3,
+    });
+    expect(capCountsByBalance(janCounts, 3)).toEqual({ ...janCounts, remaining: 3 });
+
+    // 季費本季 12/29–3/28：用了 2 堂（本期剩 10），帳面餘額 0 堂，顯示 0 剩 2 用。
+    await db.query("UPDATE public.students SET plan='quarterly' WHERE id=$1", [b1]);
+    const nextQuarter = periodBounds("quarterly", "2027-01-15");
+    await seedSession("2027-01-02", "attended", b1);
+    await seedSession("2027-01-09", "makeup_completed", b1);
+    const nextQuarterCounts = periodClassCounts(
+      "quarterly",
+      await sessionsInRange(b1, nextQuarter.start, nextQuarter.end),
+      nextQuarter,
+    );
+    expect(nextQuarterCounts).toEqual({
+      start: "2026-12-29",
+      end: "2027-03-28",
+      total: 12,
+      used: 2,
+      remaining: 10,
+    });
+    expect(capCountsByBalance(nextQuarterCounts, 0)).toEqual({
+      ...nextQuarterCounts,
+      remaining: 0,
+    });
   });
 
   it("2 月沒有 29 號：老師頁 3 月初的本期和家長頁看 3 月是同一期 3/1–3/28", () => {

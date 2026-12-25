@@ -107,6 +107,17 @@ export function periodClassCounts(
   return { ...bounds, total, used, remaining: Math.max(0, total - used) };
 }
 
+/**
+ * The remaining classes the display shows: the period's remaining classes, capped by the global
+ * balance — the ledger attendance and makeup deductions actually draw from. A student whose balance
+ * was never topped up (for example a new quarterly student at 0) shows 0 remaining even though the
+ * plan grants 12 this quarter, so the display never promises more than attendance can deduct. Used
+ * stays the period's sessions used.
+ */
+export function capCountsByBalance(counts: PeriodClassCounts, balance: number): PeriodClassCounts {
+  return { ...counts, remaining: Math.max(0, Math.min(counts.remaining, balance)) };
+}
+
 export const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"] as const;
 
 export const SESSION_STATUS_LABEL: Record<SessionStatus, string> = {

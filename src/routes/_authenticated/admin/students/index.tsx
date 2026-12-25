@@ -73,7 +73,8 @@ function StudentsPage() {
 /**
  * One row of the student list. The 剩餘堂數 / 已使用 columns count the current billing period's
  * sessions (monthly: the single 29th–28th period containing today; quarterly: the whole quarter),
- * exactly like the student detail page, so the two pages never disagree. While the sessions load a
+ * exactly like the student detail page, so the two pages never disagree. The remaining is capped by
+ * the global balance, so it never exceeds what attendance can deduct. While the sessions load a
  * dash is shown; a failed load falls back to the stored global counters.
  */
 function StudentRow({
@@ -91,7 +92,13 @@ function StudentRow({
   };
 }) {
   const bounds = periodBounds(student.plan);
-  const { counts, isError } = usePeriodCounts(student.id, student.plan, bounds);
+  const { counts, isError } = usePeriodCounts(
+    student.id,
+    student.plan,
+    bounds,
+    true,
+    student.balance,
+  );
   const remaining = isError ? student.balance : (counts?.remaining ?? null);
   const used = isError ? student.used_classes : (counts?.used ?? null);
   return (
