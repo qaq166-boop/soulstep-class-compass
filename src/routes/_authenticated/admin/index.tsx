@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/admin-shell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/states";
 import { SlotStatusBadge } from "@/components/status-badge";
-import { formatDateTime, formatSlot } from "@/lib/format";
+import { formatDateTime, formatSlot, slotDisplayStatus } from "@/lib/format";
 import { bookingsQuery, dashboardQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/admin/")({
@@ -90,7 +90,7 @@ function DashboardPage() {
                       {slot.location ?? "未填地點"}・已預約 {slot.booked_count}／{slot.capacity}
                     </p>
                   </div>
-                  <SlotStatusBadge status={slot.status} />
+                  <SlotStatusBadge status={slotDisplayStatus(slot)} />
                 </li>
               ))}
             </ul>

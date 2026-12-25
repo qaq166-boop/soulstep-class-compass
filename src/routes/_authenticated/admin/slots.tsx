@@ -15,7 +15,7 @@ import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/st
 import { SlotStatusBadge } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
 import { saveSlot } from "@/lib/admin.functions";
-import { formatSlotDate, hm, todayInTaipei } from "@/lib/format";
+import { formatSlotDate, hm, slotDisplayStatus, todayInTaipei } from "@/lib/format";
 import { allSlotsQuery } from "@/lib/queries";
 
 export const Route = createFileRoute("/_authenticated/admin/slots")({
@@ -214,7 +214,7 @@ function SlotsPage() {
                     {slot.booked_count}／{slot.capacity}
                   </TableCell>
                   <TableCell>
-                    <SlotStatusBadge status={slot.status} />
+                    <SlotStatusBadge status={slotDisplayStatus(slot)} />
                   </TableCell>
                   <TableCell className="min-w-40 text-muted-foreground">{slot.note ?? "—"}</TableCell>
                   <TableCell className="text-right">

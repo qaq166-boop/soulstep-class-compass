@@ -68,6 +68,24 @@ export const SLOT_STATUS_LABEL: Record<Enums["slot_status"], string> = {
   cancelled: "已取消",
 };
 
+/** The label a slot shows in the admin: a stored-open slot is shown as full once every seat is booked. */
+export type SlotDisplayStatus = Enums["slot_status"] | "full";
+
+export const SLOT_DISPLAY_LABEL: Record<SlotDisplayStatus, string> = {
+  ...SLOT_STATUS_LABEL,
+  full: "已額滿",
+};
+
+/** A slot stored as open is shown as full once every seat is booked; closed/cancelled keep their stored label. */
+export function slotDisplayStatus(slot: {
+  status: Enums["slot_status"];
+  booked_count: number;
+  capacity: number;
+}): SlotDisplayStatus {
+  if (slot.status === "open" && slot.booked_count >= slot.capacity) return "full";
+  return slot.status;
+}
+
 export const TXN_TYPE_LABEL: Record<Enums["balance_txn_type"], string> = {
   add: "增加堂數",
   regular_deduction: "一般課程扣堂",

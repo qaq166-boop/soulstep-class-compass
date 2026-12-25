@@ -1,5 +1,5 @@
 import type { Database } from "@/integrations/supabase/types";
-import { BOOKING_STATUS_LABEL, SLOT_STATUS_LABEL } from "@/lib/format";
+import { BOOKING_STATUS_LABEL, SLOT_DISPLAY_LABEL, type SlotDisplayStatus } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Enums = Database["public"]["Enums"];
@@ -15,18 +15,19 @@ const BOOKING_TONE: Record<Enums["booking_status"], string> = {
   no_show: "bg-danger-soft text-danger-ink",
 };
 
-const SLOT_TONE: Record<Enums["slot_status"], string> = {
+const SLOT_TONE: Record<SlotDisplayStatus, string> = {
   open: "bg-success text-success-ink",
   closed: "bg-warning text-warning-ink",
   cancelled: "bg-muted text-muted-foreground",
+  full: "bg-muted text-muted-foreground",
 };
 
 export function BookingStatusBadge({ status }: { status: Enums["booking_status"] }) {
   return <span className={cn(base, BOOKING_TONE[status])}>{BOOKING_STATUS_LABEL[status]}</span>;
 }
 
-export function SlotStatusBadge({ status }: { status: Enums["slot_status"] }) {
-  return <span className={cn(base, SLOT_TONE[status])}>{SLOT_STATUS_LABEL[status]}</span>;
+export function SlotStatusBadge({ status }: { status: SlotDisplayStatus }) {
+  return <span className={cn(base, SLOT_TONE[status])}>{SLOT_DISPLAY_LABEL[status]}</span>;
 }
 
 export function Pill({ tone, children }: { tone: "success" | "warning" | "muted" | "brand"; children: React.ReactNode }) {
