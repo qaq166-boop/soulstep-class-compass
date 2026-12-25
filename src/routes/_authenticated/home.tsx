@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { ClassCalendar } from "@/components/class-calendar";
+import { LineLinkCard } from "@/components/line-link-card";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
 import { ParentHomeView } from "@/components/parent-home-view";
 import { ParentShell } from "@/components/parent-shell";
@@ -14,7 +15,9 @@ import { bookingsQuery, studentsQuery } from "@/lib/queries";
 import { currentMonthInTaipei } from "@/lib/class-calendar";
 
 export const Route = createFileRoute("/_authenticated/home")({
-  head: () => ({ meta: [{ title: "我的課堂｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({
+    meta: [{ title: "我的課堂｜靈魂所在家長補課管理" }, { name: "robots", content: "noindex" }],
+  }),
   component: HomePage,
 });
 
@@ -55,29 +58,32 @@ function HomePage() {
           }
         />
       ) : (
-        <ParentHomeView
-          students={students.data}
-          bookings={bookings.data}
-          month={month}
-          calendar={
-            <ClassCalendar
-              students={students.data.filter((student) => student.is_active)}
-              bookings={bookings.data}
-              month={month}
-              onMonthChange={setMonth}
-            />
-          }
-          onCancel={(booking) =>
-            setDialog({
-              title: "取消這筆預約？",
-              description: `${booking.student?.name ?? ""}　${booking.slot ? formatSlot(booking.slot) : ""}。取消後名額會釋出，如需補課請重新申請。`,
-              confirmLabel: "確認取消",
-              destructive: true,
-              hideNote: true,
-              onConfirm: () => cancel.mutate({ bookingId: booking.id }),
-            })
-          }
-        />
+        <>
+          <LineLinkCard />
+          <ParentHomeView
+            students={students.data}
+            bookings={bookings.data}
+            month={month}
+            calendar={
+              <ClassCalendar
+                students={students.data.filter((student) => student.is_active)}
+                bookings={bookings.data}
+                month={month}
+                onMonthChange={setMonth}
+              />
+            }
+            onCancel={(booking) =>
+              setDialog({
+                title: "取消這筆預約？",
+                description: `${booking.student?.name ?? ""}　${booking.slot ? formatSlot(booking.slot) : ""}。取消後名額會釋出，如需補課請重新申請。`,
+                confirmLabel: "確認取消",
+                destructive: true,
+                hideNote: true,
+                onConfirm: () => cancel.mutate({ bookingId: booking.id }),
+              })
+            }
+          />
+        </>
       )}
       <NoteDialog config={dialog} pending={cancel.isPending} onClose={() => setDialog(null)} />
     </ParentShell>

@@ -3,6 +3,17 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { ActionResult } from "./action-result";
 import { runAction, runAdminAction } from "./db.server";
+import {
+  notifyLine,
+  practiceBookedMessage,
+  practiceCancelledMessage,
+  practiceRecurringBookedMessage,
+} from "./line-notify.server";
+import {
+  getPracticeCancelTarget,
+  getPracticeSlotTarget,
+  getPracticeTemplateTarget,
+} from "./line-notify-targets.server";
 import { findDuplicateSlotTemplate } from "./makeup-slots";
 
 const note = z.string().trim().max(300);
@@ -194,14 +205,19 @@ export const generatePracticeSlots = createServerFn({ method: "POST" })
 export const bookPracticeSlot = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ slotId: z.uuid(), studentId: z.uuid() }).parse(d))
-  .handler(async ({ data, context }) =>
-    runAction(() =>
+  .handler(async ({ data, context }) => {
+    const target = await getPracticeSlotTarget(context.supabase, data.slotId, data.studentId);
+    const result = await runAction(() =>
       context.supabase.rpc("book_practice_slot", {
         p_slot_id: data.slotId,
         p_student_id: data.studentId,
       }),
-    ),
-  );
+    );
+    if (result.ok && target) {
+      await notifyLine(target.lineUserId, practiceBookedMessage(target));
+    }
+    return result;
+  });
 
 /**
  * Books a fixed weekly practice slot for a child: every week until cancelled, with no
@@ -210,14 +226,23 @@ export const bookPracticeSlot = createServerFn({ method: "POST" })
 export const bookPracticeRecurring = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ templateId: z.uuid(), studentId: z.uuid() }).parse(d))
-  .handler(async ({ data, context }) =>
-    runAction(() =>
+  .handler(async ({ data, context }) => {
+    const target = await getPracticeTemplateTarget(
+      context.supabase,
+      data.templateId,
+      data.studentId,
+    );
+    const result = await runAction(() =>
       context.supabase.rpc("book_practice_recurring", {
         p_template_id: data.templateId,
         p_student_id: data.studentId,
       }),
-    ),
-  );
+    );
+    if (result.ok && target) {
+      await notifyLine(target.lineUserId, practiceRecurringBookedMessage(target));
+    }
+    return result;
+  });
 
 /**
  * Cancels one practice booking. A parent can only cancel their own child's; a
@@ -226,11 +251,17 @@ export const bookPracticeRecurring = createServerFn({ method: "POST" })
 export const cancelPracticeBooking = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ bookingId: z.uuid(), note }).parse(d))
-  .handler(async ({ data, context }) =>
-    runAction(() =>
+  .handler(async ({ data, context }) => {
+    // Read the booking (one-off slot or weekly template) before cancelling it.
+    const target = await getPracticeCancelTarget(context.supabase, data.bookingId);
+    const result = await runAction(() =>
       context.supabase.rpc("cancel_practice_booking", {
         p_booking_id: data.bookingId,
         p_note: data.note,
       }),
-    ),
-  );
+    );
+    if (result.ok && target) {
+      await notifyLine(target.lineUserId, practiceCancelledMessage(target));
+    }
+    return result;
+  });

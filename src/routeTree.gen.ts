@@ -28,6 +28,7 @@ import { Route as AuthenticatedAdminPracticeRouteImport } from './routes/_authen
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin/settings'
 import { Route as AuthenticatedAdminSlotsRouteImport } from './routes/_authenticated/admin/slots'
 import { Route as AuthenticatedChildrenStudentIdRouteImport } from './routes/_authenticated/children/$studentId'
+import { Route as ApiLineWebhookRouteImport } from './routes/api/line/webhook'
 import { Route as AuthenticatedAdminStudentsIndexRouteImport } from './routes/_authenticated/admin/students/index'
 import { Route as AuthenticatedAdminStudentsStudentIdRouteImport } from './routes/_authenticated/admin/students/$studentId'
 
@@ -130,6 +131,11 @@ const AuthenticatedChildrenStudentIdRoute =
     path: '/children/$studentId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiLineWebhookRoute = ApiLineWebhookRouteImport.update({
+  id: '/api/line/webhook',
+  path: '/api/line/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedAdminStudentsIndexRoute =
   AuthenticatedAdminStudentsIndexRouteImport.update({
     id: '/students/',
@@ -161,6 +167,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
+  '/api/line/webhook': typeof ApiLineWebhookRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
   '/admin/students/$studentId': typeof AuthenticatedAdminStudentsStudentIdRoute
   '/admin/students/': typeof AuthenticatedAdminStudentsIndexRoute
@@ -182,6 +189,7 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
+  '/api/line/webhook': typeof ApiLineWebhookRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
   '/admin/students/$studentId': typeof AuthenticatedAdminStudentsStudentIdRoute
   '/admin/students': typeof AuthenticatedAdminStudentsIndexRoute
@@ -206,6 +214,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/_authenticated/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
+  '/api/line/webhook': typeof ApiLineWebhookRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
   '/_authenticated/admin/students/$studentId': typeof AuthenticatedAdminStudentsStudentIdRoute
   '/_authenticated/admin/students/': typeof AuthenticatedAdminStudentsIndexRoute
@@ -230,6 +239,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/slots'
     | '/children/$studentId'
+    | '/api/line/webhook'
     | '/admin/'
     | '/admin/students/$studentId'
     | '/admin/students/'
@@ -251,6 +261,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/slots'
     | '/children/$studentId'
+    | '/api/line/webhook'
     | '/admin'
     | '/admin/students/$studentId'
     | '/admin/students'
@@ -274,6 +285,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/settings'
     | '/_authenticated/admin/slots'
     | '/_authenticated/children/$studentId'
+    | '/api/line/webhook'
     | '/_authenticated/admin/'
     | '/_authenticated/admin/students/$studentId'
     | '/_authenticated/admin/students/'
@@ -287,6 +299,7 @@ export interface RootRouteChildren {
   DemoRoute: typeof DemoRoute
   ParentRecoveryRoute: typeof ParentRecoveryRoute
   SetupRoute: typeof SetupRoute
+  ApiLineWebhookRoute: typeof ApiLineWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -424,6 +437,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChildrenStudentIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/line/webhook': {
+      id: '/api/line/webhook'
+      path: '/api/line/webhook'
+      fullPath: '/api/line/webhook'
+      preLoaderRoute: typeof ApiLineWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/admin/students/': {
       id: '/_authenticated/admin/students/'
       path: '/students'
@@ -499,6 +519,7 @@ const rootRouteChildren: RootRouteChildren = {
   DemoRoute: DemoRoute,
   ParentRecoveryRoute: ParentRecoveryRoute,
   SetupRoute: SetupRoute,
+  ApiLineWebhookRoute: ApiLineWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
