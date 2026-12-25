@@ -368,6 +368,126 @@ describe("網站請假", () => {
       "已請假的課",
     );
   });
+  it("取消完成補課：還回堂數、請假的課改回已請假可重新預約，重複取消被拒絕", async () => {
+    const id = await sessionIn(30);
+    await db.exec(`INSERT INTO public.makeup_slots(id,slot_date,start_time,end_time,capacity) VALUES('${slot}',current_date+3,'14:00','15:00',2);
+      SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    await claims(parentA);
+    await db.query("SELECT public.request_class_leave($1,'家庭因素')", [id]);
+    const book = async () =>
+      (
+        await db.query<{ id: string }>(
+          "SELECT public.request_makeup_booking_for_session($1,$2,'',$3) AS id",
+          [slot, a1, id],
+        )
+      ).rows[0]!.id;
+    const booking = await book();
+    await claims(teacher);
+    await db.query("SELECT public.admin_review_booking($1,'approve','')", [booking]);
+    await rejected(
+      "SELECT public.admin_cancel_completed_booking($1,'')",
+      [booking],
+      "只有已完成的補課預約可以取消完成",
+    );
+    await db.query("SELECT public.admin_record_attendance($1,'attended','')", [booking]);
+    await db.query("SELECT public.admin_complete_booking($1,'')", [booking]);
+    expect(await balance()).toBe(3);
+    const slotBefore = (
+      await db.query(
+        "SELECT slot_date,start_time,end_time,capacity,status FROM public.makeup_slots WHERE id=$1",
+        [slot],
+      )
+    ).rows[0];
+
+    await claims(parentA);
+    await rejected(
+      "SELECT public.admin_cancel_completed_booking($1,'x')",
+      [booking],
+      "僅限管理員操作",
+    );
+    await claims(teacher);
+    await db.query("SELECT public.admin_cancel_completed_booking($1,'學生沒來')", [booking]);
+
+    expect(await balance()).toBe(4);
+    expect(await status(id)).toBe("leave_approved");
+    const row = (
+      await db.query<{
+        status: string;
+        admin_note: string;
+        reviewed_by: string;
+        reviewed: boolean;
+        used: number;
+        session_booking: string | null;
+        attendance: number;
+        note: string;
+      }>(
+        `SELECT b.status, b.admin_note, b.reviewed_by, b.reviewed_at IS NOT NULL AS reviewed,
+           (SELECT used_classes FROM public.students WHERE id=b.student_id) AS used,
+           (SELECT booking_id FROM public.class_sessions WHERE id=$2) AS session_booking,
+           (SELECT count(*)::int FROM public.attendance_records WHERE booking_id=b.id) AS attendance,
+           (SELECT note FROM public.class_balance_transactions WHERE booking_id=b.id AND type='reversal') AS note
+         FROM public.makeup_bookings b WHERE b.id=$1`,
+        [booking, id],
+      )
+    ).rows[0]!;
+    expect(row).toMatchObject({
+      status: "cancelled",
+      admin_note: "學生沒來",
+      reviewed_by: teacher,
+      reviewed: true,
+      used: 0,
+      session_booking: null,
+      attendance: 0,
+      note: "取消完成：學生沒來",
+    });
+    expect(
+      (
+        await db.query(
+          "SELECT slot_date,start_time,end_time,capacity,status FROM public.makeup_slots WHERE id=$1",
+          [slot],
+        )
+      ).rows[0],
+    ).toEqual(slotBefore);
+
+    await rejected(
+      "SELECT public.admin_cancel_completed_booking($1,'再按一次')",
+      [booking],
+      "只有已完成的補課預約可以取消完成",
+    );
+    expect(await balance()).toBe(4);
+
+    await claims(parentA);
+    expect(await book()).not.toBe(booking);
+  });
+  it("取消完成補課：扣堂已被撤銷過時不會再還一次", async () => {
+    await db.exec(`INSERT INTO public.makeup_slots(id,slot_date,start_time,end_time,capacity) VALUES('${slot}',current_date+3,'14:00','15:00',2);
+      SELECT public.admin_post_transaction('${a1}','add',4,'隔離測試');`);
+    await claims(parentA);
+    const booking = (
+      await db.query<{ id: string }>("SELECT public.request_makeup_booking($1,$2,'') AS id", [
+        slot,
+        a1,
+      ])
+    ).rows[0]!.id;
+    await claims(teacher);
+    await db.query("SELECT public.admin_review_booking($1,'approve','')", [booking]);
+    await db.query("SELECT public.admin_complete_booking($1,'')", [booking]);
+    await db.query(
+      "SELECT public.admin_reverse_transaction(id,'先手動撤銷') FROM public.class_balance_transactions WHERE booking_id=$1 AND type='makeup_completed'",
+      [booking],
+    );
+    expect(await balance()).toBe(4);
+    await db.query("SELECT public.admin_cancel_completed_booking($1,'')", [booking]);
+    expect(await balance()).toBe(4);
+    expect(
+      (
+        await db.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM public.class_balance_transactions WHERE booking_id=$1 AND type='reversal'",
+          [booking],
+        )
+      ).rows[0]!.n,
+    ).toBe(1);
+  });
 });
 
 describe("老師點名", () => {

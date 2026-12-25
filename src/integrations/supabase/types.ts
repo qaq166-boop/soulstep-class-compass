@@ -691,6 +691,10 @@ export type Database = {
         Args: { p_note: string; p_session: string }
         Returns: undefined
       }
+      admin_cancel_completed_booking: {
+        Args: { p_booking: string; p_note: string }
+        Returns: undefined
+      }
       admin_complete_booking: {
         Args: { p_booking: string; p_note: string }
         Returns: undefined

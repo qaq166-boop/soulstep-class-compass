@@ -92,6 +92,13 @@
       "when": 1798181329699,
       "tag": "0012_regenerate_period_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798184458880,
+      "tag": "0013_admin_cancel_completed_booking",
+      "breakpoints": true
     }
   ]
 }
