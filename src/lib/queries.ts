@@ -7,7 +7,7 @@ import { todayInTaipei } from "./format";
 type BookingStatus = Database["public"]["Enums"]["booking_status"];
 
 const BOOKING_SELECT =
-  "id, status, parent_note, admin_note, created_at, student_id, slot_id, makeup_for_session_id, makeup_for:class_sessions!makeup_bookings_makeup_for_session_id_fkey(class_date), student:students(id, name, class_name), slot:makeup_slots(id, slot_date, start_time, end_time, location), attendance:attendance_records(status)" as const;
+  "id, status, parent_note, admin_note, created_at, updated_at, student_id, slot_id, makeup_for_session_id, makeup_for:class_sessions!makeup_bookings_makeup_for_session_id_fkey(class_date), student:students(id, name, class_name), slot:makeup_slots(id, slot_date, start_time, end_time, location), attendance:attendance_records(status), transactions:class_balance_transactions(type, amount, balance_after, created_at)" as const;
 
 // Row-level security decides what comes back: a parent gets only linked children, an admin gets everything.
 export const studentsQuery = () =>

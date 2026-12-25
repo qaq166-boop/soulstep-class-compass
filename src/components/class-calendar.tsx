@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorState, LoadingRows } from "@/components/states";
+import { BookingStatusBadge } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
+import type { Database } from "@/integrations/supabase/types";
 import {
   beforeLeaveCutoff,
   classStart,
@@ -16,6 +18,7 @@ import {
   isLeave,
   LEAVE_CUTOFF_HOURS,
   LEAVE_REASONS,
+  makeupsByDate,
   monthGrid,
   monthLabel,
   SESSION_STATUS_LABEL,
@@ -41,6 +44,37 @@ type Session = {
   attendance_note: string | null;
 };
 
+type Makeup = {
+  id: string;
+  student_id: string;
+  status: Database["public"]["Enums"]["booking_status"];
+  admin_note: string | null;
+  slot: { slot_date: string; start_time: string; end_time: string; location: string | null } | null;
+  makeup_for: { class_date: string } | null;
+};
+
+const makeupText = (booking: Makeup) =>
+  booking.status === "completed" ? "補課完成" : booking.status === "no_show" ? "補課未到" : `補課 ${booking.slot ? hm(booking.slot.start_time) : ""}`;
+
+function MakeupMark({ booking }: { booking: Makeup }) {
+  if (booking.status === "completed" || booking.status === "no_show") {
+    return (
+      <span className={cn("text-[10px] font-medium leading-4 whitespace-nowrap", booking.status === "completed" ? "text-primary" : "text-muted-foreground")}>
+        {makeupText(booking)}
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-col items-center text-[10px] font-medium leading-3 text-success-ink">
+      <span className="flex items-center gap-0.5">
+        <span className="size-2 rounded-full bg-success-ink" aria-hidden />
+        補課
+      </span>
+      {booking.slot ? hm(booking.slot.start_time) : null}
+    </span>
+  );
+}
+
 function DayMark({ status }: { status: SessionStatus }) {
   if (status === "scheduled") return <span className="size-2.5 rounded-full bg-success-ink" aria-hidden />;
   if (isLeave(status)) {
@@ -48,21 +82,25 @@ function DayMark({ status }: { status: SessionStatus }) {
   }
   if (status === "attended") return <Check className="size-4 text-muted-foreground" aria-hidden />;
   if (status === "makeup_completed") {
-    return <span className="rounded-full bg-primary px-1.5 text-[10px] font-medium leading-5 text-primary-foreground">已補課</span>;
+    return <span className="rounded-full bg-primary px-1 text-[10px] font-medium leading-5 whitespace-nowrap text-primary-foreground">已補課</span>;
   }
   return (
-    <span className="rounded-full bg-muted px-1.5 text-[10px] leading-5 text-muted-foreground">
+    <span className="rounded-full bg-muted px-1 text-[10px] leading-5 whitespace-nowrap text-muted-foreground">
       {status === "absent" ? "未到" : "停課"}
     </span>
   );
 }
 
 function SessionDialog({
+  date,
   session,
+  makeups,
   student,
   onClose,
 }: {
+  date: string | undefined;
   session: Session | undefined;
+  makeups: Makeup[];
   student: CalendarStudent;
   onClose: () => void;
 }) {
@@ -78,31 +116,33 @@ function SessionDialog({
   }, [sessionId]);
 
   const pending = leave.isPending || withdraw.isPending;
-  const open = session !== undefined;
+  const open = date !== undefined;
   const canChange = session ? beforeLeaveCutoff(session) : false;
   const started = session ? classStart(session).getTime() <= Date.now() : false;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !pending && onClose()}>
       <DialogContent className="max-w-md">
-        {session ? (
+        {date ? (
           <>
             <DialogHeader>
               <DialogTitle>
-                {student.name}　{formatSlotDate(session.class_date)}
+                {student.name}　{formatSlotDate(date)}
               </DialogTitle>
               <DialogDescription>
-                {hm(session.start_time)}–{hm(session.end_time)}　{SESSION_STATUS_LABEL[session.status]}
+                {session
+                  ? `${hm(session.start_time)}–${hm(session.end_time)}　${SESSION_STATUS_LABEL[session.status]}`
+                  : "這一天有補課預約"}
               </DialogDescription>
             </DialogHeader>
-            {session.location ? (
+            {session?.location ? (
               <p className="flex items-center gap-1 text-sm text-muted-foreground">
                 <MapPin className="size-3.5 shrink-0" aria-hidden />
                 {session.location}
               </p>
             ) : null}
 
-            {session.status === "scheduled" && canChange ? (
+            {!session ? null : session.status === "scheduled" && canChange ? (
               <form
                 className="space-y-4"
                 onSubmit={(e) => {
@@ -180,6 +220,27 @@ function SessionDialog({
                 {session.attendance_note ? `　老師備註：${session.attendance_note}` : ""}
               </p>
             )}
+
+            {makeups.map((booking) => (
+              <div key={booking.id} className="space-y-1 rounded-md border border-border px-3 py-2 text-sm">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                  <p className="font-medium">
+                    補課　{booking.slot ? `${hm(booking.slot.start_time)}–${hm(booking.slot.end_time)}` : ""}
+                  </p>
+                  <BookingStatusBadge status={booking.status} />
+                </div>
+                {booking.slot?.location ? (
+                  <p className="flex items-center gap-1 text-muted-foreground">
+                    <MapPin className="size-3.5 shrink-0" aria-hidden />
+                    {booking.slot.location}
+                  </p>
+                ) : null}
+                <p className="text-muted-foreground">
+                  {booking.makeup_for ? `補 ${formatSlotDate(booking.makeup_for.class_date)} 請假的課` : "沒有指定補哪一天的課"}
+                </p>
+                {booking.admin_note ? <p className="text-muted-foreground">老師回覆：{booking.admin_note}</p> : null}
+              </div>
+            ))}
           </>
         ) : null}
       </DialogContent>
@@ -188,16 +249,19 @@ function SessionDialog({
 }
 
 /** Month calendar of one student's classes; tapping a class day opens its details and the leave form. */
-export function ClassCalendar({ students }: { students: CalendarStudent[] }) {
+export function ClassCalendar({ students, bookings = [] }: { students: CalendarStudent[]; bookings?: Makeup[] }) {
   const [pickedStudent, setPickedStudent] = useState<string>();
   const [month, setMonth] = useState(currentMonthInTaipei);
-  const [selectedId, setSelectedId] = useState<string>();
+  const [selectedDate, setSelectedDate] = useState<string>();
   const student = students.find((item) => item.id === pickedStudent) ?? students[0];
   const sessions = useQuery({ ...sessionsQuery(student?.id ?? "", month, true), enabled: student !== undefined });
 
   if (!student) return null;
   const byDate = new Map((sessions.data ?? []).map((session) => [session.class_date, session]));
-  const selected = (sessions.data ?? []).find((session) => session.id === selectedId);
+  const makeups = makeupsByDate(bookings, student.id);
+  const selectedSession = selectedDate ? byDate.get(selectedDate) : undefined;
+  const selectedMakeups = selectedDate ? (makeups.get(selectedDate) ?? []) : [];
+  const dialogDate = selectedSession || selectedMakeups.length > 0 ? selectedDate : undefined;
 
   return (
     <section aria-labelledby="calendar-heading" className="space-y-3">
@@ -213,7 +277,7 @@ export function ClassCalendar({ students }: { students: CalendarStudent[] }) {
               aria-pressed={item.id === student.id}
               onClick={() => {
                 setPickedStudent(item.id);
-                setSelectedId(undefined);
+                setSelectedDate(undefined);
               }}
               className={cn(
                 "rounded-full border px-4 py-2 text-sm font-medium transition-colors",
@@ -262,7 +326,8 @@ export function ClassCalendar({ students }: { students: CalendarStudent[] }) {
                     if (!date) return <span key={`blank-${index}`} />;
                     const session = byDate.get(date);
                     const day = Number(date.slice(8));
-                    if (!session) {
+                    const dayMakeups = makeups.get(date) ?? [];
+                    if (!session && dayMakeups.length === 0) {
                       return (
                         <span key={date} className="flex min-h-14 flex-col items-center rounded-lg pt-1.5 text-sm text-muted-foreground">
                           {day}
@@ -273,15 +338,18 @@ export function ClassCalendar({ students }: { students: CalendarStudent[] }) {
                       <button
                         key={date}
                         type="button"
-                        aria-label={`${formatSlotDate(date)} ${SESSION_STATUS_LABEL[session.status]}`}
-                        onClick={() => setSelectedId(session.id)}
+                        aria-label={`${formatSlotDate(date)} ${[...(session ? [SESSION_STATUS_LABEL[session.status]] : []), ...dayMakeups.map(makeupText)].join("、")}`}
+                        onClick={() => setSelectedDate(date)}
                         className={cn(
-                          "flex min-h-14 flex-col items-center gap-1 rounded-lg border pt-1.5 text-sm font-semibold transition-colors hover:bg-accent",
-                          isLeave(session.status) ? "border-brand/40 bg-brand-soft" : "border-border bg-secondary/60",
+                          "flex min-h-14 flex-col items-center gap-1 rounded-lg border pt-1.5 pb-1 text-sm font-semibold transition-colors hover:bg-accent",
+                          session && isLeave(session.status) ? "border-brand/40 bg-brand-soft" : "border-border bg-secondary/60",
                         )}
                       >
                         {day}
-                        <DayMark status={session.status} />
+                        {session ? <DayMark status={session.status} /> : null}
+                        {dayMakeups.map((booking) => (
+                          <MakeupMark key={booking.id} booking={booking} />
+                        ))}
                       </button>
                     );
                   })}
@@ -302,13 +370,20 @@ export function ClassCalendar({ students }: { students: CalendarStudent[] }) {
                 <li className="flex items-center gap-1.5">
                   <DayMark status="makeup_completed" />
                 </li>
+                <li className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-0.5 font-medium text-success-ink">
+                    <span className="size-2 rounded-full bg-success-ink" aria-hidden />
+                    補課
+                  </span>
+                  補課預約（含時間）
+                </li>
               </ul>
             </>
           )}
         </div>
       </div>
 
-      <SessionDialog session={selected} student={student} onClose={() => setSelectedId(undefined)} />
+      <SessionDialog date={dialogDate} session={selectedSession} makeups={selectedMakeups} student={student} onClose={() => setSelectedDate(undefined)} />
     </section>
   );
 }

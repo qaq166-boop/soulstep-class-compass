@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { TableCard } from "@/components/admin-shell";
 import { MonthSessions, ScheduleSettings } from "@/components/class-sessions-admin";
 import { NoteDialog, type NoteDialogConfig } from "@/components/note-dialog";
+import { StudentBookings } from "@/components/student-bookings-admin";
 import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/states";
 import { Pill } from "@/components/status-badge";
 import { StudentFormDialog } from "@/components/student-form-dialog";
@@ -463,6 +464,7 @@ function StudentDetailPage() {
 
       <ScheduleSettings studentId={studentId} />
       <MonthSessions studentId={studentId} />
+      <StudentBookings studentId={studentId} />
 
       <section className="space-y-3">
         <h2 className="font-display text-xl font-semibold">堂數異動紀錄</h2>

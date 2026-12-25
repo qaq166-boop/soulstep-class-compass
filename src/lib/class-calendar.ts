@@ -1,6 +1,24 @@
 import type { Database } from "@/integrations/supabase/types";
 
 export type SessionStatus = Database["public"]["Enums"]["class_session_status"];
+type BookingStatus = Database["public"]["Enums"]["booking_status"];
+
+/** Makeup bookings on a student's calendar, keyed by slot date and ordered by time; cancelled and rejected ones are left out. */
+export function makeupsByDate<T extends { student_id: string; status: BookingStatus; slot: { slot_date: string; start_time: string } | null }>(
+  bookings: T[],
+  studentId: string,
+): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const booking of bookings) {
+    if (booking.student_id !== studentId || !booking.slot) continue;
+    if (booking.status === "cancelled" || booking.status === "rejected") continue;
+    const list = map.get(booking.slot.slot_date) ?? [];
+    list.push(booking);
+    map.set(booking.slot.slot_date, list);
+  }
+  for (const list of map.values()) list.sort((a, b) => (a.slot?.start_time ?? "").localeCompare(b.slot?.start_time ?? ""));
+  return map;
+}
 
 export const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"] as const;
 

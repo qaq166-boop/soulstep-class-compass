@@ -55,7 +55,7 @@ function HomePage() {
         <ParentHomeView
           students={students.data}
           bookings={bookings.data}
-          calendar={<ClassCalendar students={students.data.filter((student) => student.is_active)} />}
+          calendar={<ClassCalendar students={students.data.filter((student) => student.is_active)} bookings={bookings.data} />}
           onCancel={(booking) =>
             setDialog({
               title: "取消這筆預約？",
