@@ -164,6 +164,17 @@ export function ParentHomeView({
                     </Link>
                   </Button>
                 )}
+                {demo || !student.is_active ? (
+                  <Button disabled variant="outline" className="col-span-2 h-11">
+                    預約練習
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline" className="col-span-2 h-11">
+                    <Link to="/practice" search={{ student: student.id }}>
+                      預約練習
+                    </Link>
+                  </Button>
+                )}
               </div>
             </article>
           );
@@ -177,7 +188,10 @@ export function ParentHomeView({
           補課申請
         </h2>
         {bookings.length === 0 ? (
-          <EmptyState title="目前沒有補課申請" hint="按下卡片上的「預約補課」，就能查看開放的時段並送出申請。" />
+          <EmptyState
+            title="目前沒有補課申請"
+            hint="按下卡片上的「預約補課」，就能查看開放的時段並送出申請。"
+          />
         ) : (
           <ul className="space-y-3">
             {bookings.map((booking) => (
@@ -185,9 +199,13 @@ export function ParentHomeView({
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                   <div className="min-w-0">
                     <p className="font-medium">{booking.student?.name ?? "學生"}</p>
-                    <p className="text-sm text-foreground">{booking.slot ? formatSlot(booking.slot) : "時段資料已不存在"}</p>
+                    <p className="text-sm text-foreground">
+                      {booking.slot ? formatSlot(booking.slot) : "時段資料已不存在"}
+                    </p>
                     {booking.makeup_for ? (
-                      <p className="text-sm text-muted-foreground">補 {formatSlotDate(booking.makeup_for.class_date)} 請假的課</p>
+                      <p className="text-sm text-muted-foreground">
+                        補 {formatSlotDate(booking.makeup_for.class_date)} 請假的課
+                      </p>
                     ) : null}
                     {booking.slot?.location ? (
                       <p className="mt-0.5 flex items-center gap-1 text-sm text-muted-foreground">
@@ -199,9 +217,13 @@ export function ParentHomeView({
                   <BookingStatusBadge status={booking.status} />
                 </div>
                 {booking.admin_note ? (
-                  <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">老師回覆：{booking.admin_note}</p>
+                  <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+                    老師回覆：{booking.admin_note}
+                  </p>
                 ) : null}
-                {!demo && onCancel && (booking.status === "pending" || booking.status === "approved") ? (
+                {!demo &&
+                onCancel &&
+                (booking.status === "pending" || booking.status === "approved") ? (
                   <div className="mt-3 flex justify-end">
                     <Button variant="outline" size="sm" onClick={() => onCancel(booking)}>
                       取消預約

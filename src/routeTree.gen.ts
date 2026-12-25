@@ -20,9 +20,11 @@ import { Route as AuthenticatedAdminRouteRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminSetupRouteImport } from './routes/_authenticated/admin-setup'
 import { Route as AuthenticatedBookRouteImport } from './routes/_authenticated/book'
 import { Route as AuthenticatedHomeRouteImport } from './routes/_authenticated/home'
+import { Route as AuthenticatedPracticeRouteImport } from './routes/_authenticated/practice'
 import { Route as AuthenticatedAdminIndexRouteImport } from './routes/_authenticated/admin/index'
 import { Route as AuthenticatedAdminBookingsRouteImport } from './routes/_authenticated/admin/bookings'
 import { Route as AuthenticatedAdminClassesRouteImport } from './routes/_authenticated/admin/classes'
+import { Route as AuthenticatedAdminPracticeRouteImport } from './routes/_authenticated/admin/practice'
 import { Route as AuthenticatedAdminSettingsRouteImport } from './routes/_authenticated/admin/settings'
 import { Route as AuthenticatedAdminSlotsRouteImport } from './routes/_authenticated/admin/slots'
 import { Route as AuthenticatedChildrenStudentIdRouteImport } from './routes/_authenticated/children/$studentId'
@@ -83,6 +85,11 @@ const AuthenticatedHomeRoute = AuthenticatedHomeRouteImport.update({
   path: '/home',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPracticeRoute = AuthenticatedPracticeRouteImport.update({
+  id: '/practice',
+  path: '/practice',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedAdminIndexRoute = AuthenticatedAdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -98,6 +105,12 @@ const AuthenticatedAdminClassesRoute =
   AuthenticatedAdminClassesRouteImport.update({
     id: '/classes',
     path: '/classes',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
+const AuthenticatedAdminPracticeRoute =
+  AuthenticatedAdminPracticeRouteImport.update({
+    id: '/practice',
+    path: '/practice',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
 const AuthenticatedAdminSettingsRoute =
@@ -141,8 +154,10 @@ export interface FileRoutesByFullPath {
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/book': typeof AuthenticatedBookRoute
   '/home': typeof AuthenticatedHomeRoute
+  '/practice': typeof AuthenticatedPracticeRoute
   '/admin/bookings': typeof AuthenticatedAdminBookingsRoute
   '/admin/classes': typeof AuthenticatedAdminClassesRoute
+  '/admin/practice': typeof AuthenticatedAdminPracticeRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
@@ -160,8 +175,10 @@ export interface FileRoutesByTo {
   '/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/book': typeof AuthenticatedBookRoute
   '/home': typeof AuthenticatedHomeRoute
+  '/practice': typeof AuthenticatedPracticeRoute
   '/admin/bookings': typeof AuthenticatedAdminBookingsRoute
   '/admin/classes': typeof AuthenticatedAdminClassesRoute
+  '/admin/practice': typeof AuthenticatedAdminPracticeRoute
   '/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
@@ -182,8 +199,10 @@ export interface FileRoutesById {
   '/_authenticated/admin-setup': typeof AuthenticatedAdminSetupRoute
   '/_authenticated/book': typeof AuthenticatedBookRoute
   '/_authenticated/home': typeof AuthenticatedHomeRoute
+  '/_authenticated/practice': typeof AuthenticatedPracticeRoute
   '/_authenticated/admin/bookings': typeof AuthenticatedAdminBookingsRoute
   '/_authenticated/admin/classes': typeof AuthenticatedAdminClassesRoute
+  '/_authenticated/admin/practice': typeof AuthenticatedAdminPracticeRoute
   '/_authenticated/admin/settings': typeof AuthenticatedAdminSettingsRoute
   '/_authenticated/admin/slots': typeof AuthenticatedAdminSlotsRoute
   '/_authenticated/children/$studentId': typeof AuthenticatedChildrenStudentIdRoute
@@ -204,8 +223,10 @@ export interface FileRouteTypes {
     | '/admin-setup'
     | '/book'
     | '/home'
+    | '/practice'
     | '/admin/bookings'
     | '/admin/classes'
+    | '/admin/practice'
     | '/admin/settings'
     | '/admin/slots'
     | '/children/$studentId'
@@ -223,8 +244,10 @@ export interface FileRouteTypes {
     | '/admin-setup'
     | '/book'
     | '/home'
+    | '/practice'
     | '/admin/bookings'
     | '/admin/classes'
+    | '/admin/practice'
     | '/admin/settings'
     | '/admin/slots'
     | '/children/$studentId'
@@ -244,8 +267,10 @@ export interface FileRouteTypes {
     | '/_authenticated/admin-setup'
     | '/_authenticated/book'
     | '/_authenticated/home'
+    | '/_authenticated/practice'
     | '/_authenticated/admin/bookings'
     | '/_authenticated/admin/classes'
+    | '/_authenticated/admin/practice'
     | '/_authenticated/admin/settings'
     | '/_authenticated/admin/slots'
     | '/_authenticated/children/$studentId'
@@ -343,6 +368,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHomeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/practice': {
+      id: '/_authenticated/practice'
+      path: '/practice'
+      fullPath: '/practice'
+      preLoaderRoute: typeof AuthenticatedPracticeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/': {
       id: '/_authenticated/admin/'
       path: '/'
@@ -362,6 +394,13 @@ declare module '@tanstack/react-router' {
       path: '/classes'
       fullPath: '/admin/classes'
       preLoaderRoute: typeof AuthenticatedAdminClassesRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
+    '/_authenticated/admin/practice': {
+      id: '/_authenticated/admin/practice'
+      path: '/practice'
+      fullPath: '/admin/practice'
+      preLoaderRoute: typeof AuthenticatedAdminPracticeRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
     '/_authenticated/admin/settings': {
@@ -405,6 +444,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminBookingsRoute: typeof AuthenticatedAdminBookingsRoute
   AuthenticatedAdminClassesRoute: typeof AuthenticatedAdminClassesRoute
+  AuthenticatedAdminPracticeRoute: typeof AuthenticatedAdminPracticeRoute
   AuthenticatedAdminSettingsRoute: typeof AuthenticatedAdminSettingsRoute
   AuthenticatedAdminSlotsRoute: typeof AuthenticatedAdminSlotsRoute
   AuthenticatedAdminIndexRoute: typeof AuthenticatedAdminIndexRoute
@@ -416,6 +456,7 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
   {
     AuthenticatedAdminBookingsRoute: AuthenticatedAdminBookingsRoute,
     AuthenticatedAdminClassesRoute: AuthenticatedAdminClassesRoute,
+    AuthenticatedAdminPracticeRoute: AuthenticatedAdminPracticeRoute,
     AuthenticatedAdminSettingsRoute: AuthenticatedAdminSettingsRoute,
     AuthenticatedAdminSlotsRoute: AuthenticatedAdminSlotsRoute,
     AuthenticatedAdminIndexRoute: AuthenticatedAdminIndexRoute,
@@ -434,6 +475,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminSetupRoute: typeof AuthenticatedAdminSetupRoute
   AuthenticatedBookRoute: typeof AuthenticatedBookRoute
   AuthenticatedHomeRoute: typeof AuthenticatedHomeRoute
+  AuthenticatedPracticeRoute: typeof AuthenticatedPracticeRoute
   AuthenticatedChildrenStudentIdRoute: typeof AuthenticatedChildrenStudentIdRoute
 }
 
@@ -442,6 +484,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminSetupRoute: AuthenticatedAdminSetupRoute,
   AuthenticatedBookRoute: AuthenticatedBookRoute,
   AuthenticatedHomeRoute: AuthenticatedHomeRoute,
+  AuthenticatedPracticeRoute: AuthenticatedPracticeRoute,
   AuthenticatedChildrenStudentIdRoute: AuthenticatedChildrenStudentIdRoute,
 }
 

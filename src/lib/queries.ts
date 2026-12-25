@@ -143,6 +143,94 @@ export const slotTemplatesQuery = () =>
     },
   });
 
+/** Open practice slots a parent can book: not deleted, today or later. Practice never deducts, so no balance is involved. */
+export const openPracticeSlotsQuery = () =>
+  queryOptions({
+    queryKey: ["practice-slots", "open"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("practice_slots")
+        .select(
+          "id, slot_date, start_time, end_time, capacity, booked_count, location, status, class_name, template_id, deleted_at",
+        )
+        .eq("status", "open")
+        .is("deleted_at", null)
+        .gte("slot_date", todayInTaipei())
+        .order("slot_date")
+        .order("start_time")
+        .limit(100);
+      if (error) throw error;
+      return data;
+    },
+  });
+
+/** Every practice slot for the teacher's list, newest first; soft-deleted ones are left out. */
+export const allPracticeSlotsQuery = () =>
+  queryOptions({
+    queryKey: ["practice-slots", "all"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("practice_slots")
+        .select(
+          "id, slot_date, start_time, end_time, capacity, booked_count, location, status, class_name, template_id, deleted_at",
+        )
+        .is("deleted_at", null)
+        .order("slot_date", { ascending: false })
+        .order("start_time")
+        .limit(300);
+      if (error) throw error;
+      return data;
+    },
+  });
+
+/** Weekly recurring practice slot templates, for the teacher's template management and the parent's fixed weekly booking. */
+export const practiceSlotTemplatesQuery = () =>
+  queryOptions({
+    queryKey: ["practice-slot-templates"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("practice_slot_templates")
+        .select(
+          "id, weekday, start_time, end_time, capacity, class_name, location, is_active, created_at",
+        )
+        .order("weekday")
+        .order("start_time")
+        .limit(100);
+      if (error) throw error;
+      return data;
+    },
+  });
+
+const PRACTICE_BOOKING_SELECT =
+  "id, booking_type, status, booked_at, cancel_note, created_at, student_id, slot_id, template_id, student:students(id, name, class_name), slot:practice_slots(id, slot_date, start_time, end_time, location, status, template_id, deleted_at), template:practice_slot_templates(id, weekday, start_time, end_time, location, class_name, is_active)" as const;
+
+/**
+ * Practice bookings. Row-level security decides what comes back: a parent gets only
+ * linked children, an admin gets everything. Practice bookings never touch balances.
+ */
+export const practiceBookingsQuery = (studentId?: string) =>
+  queryOptions({
+    queryKey: ["practice-bookings", studentId ?? "all"],
+    queryFn: async () => {
+      let query = supabase.from("practice_bookings").select(PRACTICE_BOOKING_SELECT);
+      if (studentId) query = query.eq("student_id", studentId);
+      const { data, error } = await query.order("created_at", { ascending: false }).limit(300);
+      if (error) throw error;
+      return data;
+    },
+  });
+
+/** Who is coming to practice on one day: one-off and fixed weekly bookings together. Admin only (the database enforces it). */
+export const practiceParticipantsQuery = (date: string) =>
+  queryOptions({
+    queryKey: ["practice-participants", date],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_practice_participants", { p_date: date });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
 export const bookingsQuery = (filter: { status?: BookingStatus; studentId?: string } = {}) =>
   queryOptions({
     queryKey: ["bookings", filter.status ?? "all", filter.studentId ?? "all"],

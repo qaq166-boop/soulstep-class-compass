@@ -7,7 +7,8 @@ import { useSignOut } from "@/hooks/use-sign-out";
 
 const linkClass =
   "shrink-0 rounded-full px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
-const activeClass = "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground";
+const activeClass =
+  "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground";
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const signOut = useSignOut();
@@ -21,8 +22,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
             登出
           </Button>
         </div>
-        <nav aria-label="後台功能" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-3">
-          <Link to="/admin" activeOptions={{ exact: true }} className={linkClass} activeProps={{ className: activeClass }}>
+        <nav
+          aria-label="後台功能"
+          className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-3"
+        >
+          <Link
+            to="/admin"
+            activeOptions={{ exact: true }}
+            className={linkClass}
+            activeProps={{ className: activeClass }}
+          >
             總覽
           </Link>
           <Link to="/admin/bookings" className={linkClass} activeProps={{ className: activeClass }}>
@@ -37,6 +46,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <Link to="/admin/slots" className={linkClass} activeProps={{ className: activeClass }}>
             補課時段
           </Link>
+          <Link to="/admin/practice" className={linkClass} activeProps={{ className: activeClass }}>
+            練習時段
+          </Link>
           <Link to="/admin/settings" className={linkClass} activeProps={{ className: activeClass }}>
             規則設定
           </Link>
@@ -47,7 +59,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
   );
 }
 
-export function PageHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="mb-6 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
       <div className="min-w-0">
@@ -60,5 +80,9 @@ export function PageHeader({ title, description, action }: { title: string; desc
 }
 
 export function TableCard({ children }: { children: ReactNode }) {
-  return <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-soft">{children}</div>;
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-soft">
+      {children}
+    </div>
+  );
 }
