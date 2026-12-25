@@ -61,7 +61,11 @@ export function StudentFormDialog({
         >
           <DialogHeader>
             <DialogTitle>{student ? "編輯學生資料" : "新增學生"}</DialogTitle>
-            <DialogDescription>堂數請在學生頁面以「登記堂數異動」處理，這裡不會變更堂數。</DialogDescription>
+            <DialogDescription>
+              {student
+                ? "堂數請在學生頁面以「登記堂數異動」處理，這裡不會變更堂數。"
+                : `新增學生時會自動發放本期的堂數（${PLAN_SUMMARY[plan]}）；之後的調整請在學生頁面以「登記堂數異動」處理。`}
+            </DialogDescription>
           </DialogHeader>
           <div className="my-4 space-y-4">
             <div>

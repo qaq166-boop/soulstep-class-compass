@@ -715,6 +715,42 @@ describe("收費方案：月費／季費", () => {
     expect(await balanceOf(a1)).toBe(12);
     expect(await dates()).toHaveLength(12);
   });
+  it("新學生加入時發放本期堂數：月費 4 堂、季費 12 堂，同一期不再重複發放", async () => {
+    // 新增學生走的流程：先建立學生（期別已標記為本期，餘額仍是 0），再以 add 異動發放本期堂數。
+    const c1 = "20000000-0000-0000-0000-000000000005";
+    const d1 = "20000000-0000-0000-0000-000000000006";
+    await db.query(
+      `INSERT INTO public.students(id,name,plan,created_by) VALUES($1,'隔離測試 C1','monthly',$2),($3,'隔離測試 D1','quarterly',$2)`,
+      [c1, teacher, d1],
+    );
+    expect(await balanceOf(c1)).toBe(0);
+    expect(await balanceOf(d1)).toBe(0);
+    await db.query(
+      `SELECT public.admin_post_transaction($1,'add',4,'新學生加入：本期月費堂數 4 堂')`,
+      [c1],
+    );
+    await db.query(
+      `SELECT public.admin_post_transaction($1,'add',12,'新學生加入：本期季費堂數 12 堂')`,
+      [d1],
+    );
+    expect(await balanceOf(c1)).toBe(4);
+    expect(await balanceOf(d1)).toBe(12);
+    const txns = (
+      await db.query<{ student_id: string; type: string; amount: number; balance_after: number }>(
+        `SELECT student_id, type, amount, balance_after FROM public.class_balance_transactions
+         WHERE student_id IN ($1,$2) AND type='add' ORDER BY student_id`,
+        [c1, d1],
+      )
+    ).rows;
+    expect(txns).toEqual([
+      { student_id: c1, type: "add", amount: 4, balance_after: 4 },
+      { student_id: d1, type: "add", amount: 12, balance_after: 12 },
+    ]);
+    // 期別已經是本期，更新不會再發放一次。
+    expect(await renew()).toBe(0);
+    expect(await balanceOf(c1)).toBe(4);
+    expect(await balanceOf(d1)).toBe(12);
+  });
   it("更改方案不會立刻變動剩餘堂數；停用的學生不更新", async () => {
     await db.exec(`SELECT public.admin_post_transaction('${a1}','add',2,'隔離測試');`);
     await plan(a1, "quarterly");

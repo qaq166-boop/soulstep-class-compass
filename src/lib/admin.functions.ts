@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { ActionResult } from "./action-result";
 import { isAdmin, runAdminAction, safeEqual } from "./db.server";
 import { normalizeTaiwanMobile } from "./format";
+import { grantInitialPeriodClasses } from "./period-grant";
 
 const note = z.string().trim().max(300);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -31,11 +32,33 @@ export const saveStudent = createServerFn({ method: "POST" })
       plan: data.plan,
     };
     const id = data.id;
-    return runAdminAction(supabase, userId, () =>
-      id
-        ? supabase.from("students").update(fields).eq("id", id)
-        : supabase.from("students").insert({ ...fields, created_by: userId }),
-    );
+    if (id) {
+      return runAdminAction(supabase, userId, () =>
+        supabase.from("students").update(fields).eq("id", id),
+      );
+    }
+    // New students start with their current period's classes (monthly 4, quarterly 12).
+    // Later periods are reset to the plan grant by renew_due_periods; this only covers the
+    // period the student joins in, which renewal never grants because the insert trigger
+    // already marks that period as started.
+    return runAdminAction(supabase, userId, async () => {
+      const inserted = await supabase
+        .from("students")
+        .insert({ ...fields, created_by: userId })
+        .select("id")
+        .single();
+      if (inserted.error) return { error: inserted.error };
+      const granted = await grantInitialPeriodClasses(supabase, inserted.data.id, data.plan);
+      if (granted.error) {
+        return {
+          error: {
+            code: "P0001",
+            message: "學生已新增，但本期堂數發放失敗，請在學生頁面以「登記堂數異動」手動加堂",
+          },
+        };
+      }
+      return { error: null };
+    });
   });
 
 /** Admin-only: generate a single-use parent invitation code valid for 48 hours. */
