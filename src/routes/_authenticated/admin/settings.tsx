@@ -16,16 +16,32 @@ export const Route = createFileRoute("/_authenticated/admin/settings")({
 });
 
 const FIELDS = [
-  { key: "makeupCompletion", label: "補課完成扣堂數", hint: "老師按下「完成補課」時扣除的堂數。預設 1。" },
-  { key: "noShow", label: "補課未到扣堂數", hint: "登記「未到」時扣除的堂數。預設 0（不扣堂，只留紀錄）。" },
-  { key: "cancellation", label: "家長／學員取消預約扣堂數", hint: "家長／學員自行取消時扣除的堂數。預設 0（不扣堂，只留紀錄）。" },
+  {
+    key: "makeupCompletion",
+    label: "補課完成扣堂數",
+    hint: "老師按下「完成補課」時扣除的堂數。預設 1。",
+  },
+  {
+    key: "noShow",
+    label: "補課未到扣堂數",
+    hint: "登記「未到」時扣除的堂數。預設 0（不扣堂，只留紀錄）。",
+  },
+  {
+    key: "cancellation",
+    label: "家長／學員取消預約扣堂數",
+    hint: "家長／學員自行取消時扣除的堂數。預設 0（不扣堂，只留紀錄）。",
+  },
 ] as const;
 
 type Key = (typeof FIELDS)[number]["key"];
 
 function SettingsPage() {
   const settings = useQuery(settingsQuery());
-  const [values, setValues] = useState<Record<Key, string>>({ makeupCompletion: "1", noShow: "0", cancellation: "0" });
+  const [values, setValues] = useState<Record<Key, string>>({
+    makeupCompletion: "1",
+    noShow: "0",
+    cancellation: "0",
+  });
   const [smsActivationEnabled, setSmsActivationEnabled] = useState(false);
   const [error, setError] = useState<string>();
   const save = useAction(updateSettings, "已儲存規則設定");
@@ -42,7 +58,10 @@ function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="規則設定" description="送出申請與核准都不會扣堂；以下規則決定完成、未到與取消時的堂數處理。" />
+      <PageHeader
+        title="規則設定"
+        description="送出申請與核准都不會扣堂；以下規則決定完成、未到與取消時的堂數處理。"
+      />
       {settings.isPending ? (
         <LoadingRows rows={3} />
       ) : settings.isError ? (
@@ -84,14 +103,24 @@ function SettingsPage() {
           <section className="space-y-2 rounded-xl border border-border p-4">
             <h2 className="font-semibold">帳號首次啟用</h2>
             <label className="flex items-start gap-3 text-sm">
-              <input type="checkbox" className="mt-1 size-4 shrink-0" checked={smsActivationEnabled} onChange={(e) => setSmsActivationEnabled(e.target.checked)} />
+              <input
+                type="checkbox"
+                className="mt-1 size-4 shrink-0"
+                checked={smsActivationEnabled}
+                onChange={(e) => setSmsActivationEnabled(e.target.checked)}
+              />
               <span>我已設定簡訊供應商並完成收訊測試，開放帳號首次啟用</span>
             </label>
-            <p className="text-xs leading-relaxed text-muted-foreground">預設關閉。此開關不會替您設定供應商。請先開啟手機驗證（不可自動確認）、設定 OTP 限額及簡訊模板，再開放；已啟用家長／學員仍可用密碼登入。</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              預設為關閉；目前{smsActivationEnabled ? "已開啟" : "已關閉"}。
+              此開關不會替您設定供應商。請先開啟手機驗證（不可自動確認）、設定 OTP
+              限額及簡訊模板，再開放；已啟用家長／學員仍可用密碼登入。
+            </p>
           </section>
           <FieldError message={error} />
           <p className="rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
-            規則變更只影響之後的操作，已寫入的堂數異動紀錄不會被改寫。扣堂數超過學生剩餘堂數時，未到與取消最多扣到 0。
+            規則變更只影響之後的操作，已寫入的堂數異動紀錄不會被改寫。扣堂數超過學生剩餘堂數時，未到與取消最多扣到
+            0。
           </p>
           <Button type="submit" disabled={save.isPending}>
             {save.isPending ? "儲存中…" : "儲存設定"}
