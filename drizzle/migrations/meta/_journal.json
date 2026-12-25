@@ -176,6 +176,13 @@
       "when": 1798213707039,
       "tag": "0024_parent_line_user_id",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798215035254,
+      "tag": "0025_relax_parent_password_change",
+      "breakpoints": true
     }
   ]
 }
