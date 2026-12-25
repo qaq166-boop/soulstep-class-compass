@@ -334,6 +334,7 @@ export type Database = {
         Row: {
           booked_count: number
           capacity: number
+          class_name: string | null
           created_at: string
           created_by: string | null
           end_time: string
@@ -349,6 +350,7 @@ export type Database = {
         Insert: {
           booked_count?: number
           capacity: number
+          class_name?: string | null
           created_at?: string
           created_by?: string | null
           end_time: string
@@ -363,6 +365,7 @@ export type Database = {
         Update: {
           booked_count?: number
           capacity?: number
+          class_name?: string | null
           created_at?: string
           created_by?: string | null
           end_time?: string
