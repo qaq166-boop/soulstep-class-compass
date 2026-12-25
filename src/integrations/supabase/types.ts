@@ -597,6 +597,7 @@ export type Database = {
           cancel_note: string | null
           cancelled_at: string | null
           cancelled_by: string | null
+          created_at: string
           id: string
           slot_id: string | null
           status: Database["public"]["Enums"]["practice_booking_status"]
@@ -611,6 +612,7 @@ export type Database = {
           cancel_note?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
+          created_at?: string
           id?: string
           slot_id?: string | null
           status?: Database["public"]["Enums"]["practice_booking_status"]
@@ -624,6 +626,7 @@ export type Database = {
           cancel_note?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
+          created_at?: string
           id?: string
           slot_id?: string | null
           status?: Database["public"]["Enums"]["practice_booking_status"]
@@ -704,6 +707,7 @@ export type Database = {
           class_name: string | null
           created_at: string
           created_by: string | null
+          deleted_at: string | null
           end_time: string
           id: string
           location: string | null
@@ -720,6 +724,7 @@ export type Database = {
           class_name?: string | null
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           end_time: string
           id?: string
           location?: string | null
@@ -735,6 +740,7 @@ export type Database = {
           class_name?: string | null
           created_at?: string
           created_by?: string | null
+          deleted_at?: string | null
           end_time?: string
           id?: string
           location?: string | null
