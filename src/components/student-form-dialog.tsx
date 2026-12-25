@@ -85,7 +85,7 @@ export function StudentFormDialog({
                 </SelectContent>
               </Select>
               <p className="mt-1 text-xs text-muted-foreground">
-                每期第一天（月費每月 1 日、季費每季首月 1 日）剩餘堂數會自動回到方案堂數，沒上完的不累計。
+                每期第一天（月費每月 29 號、季費每季首月 29 號，一期到下個月 28 號）剩餘堂數會自動回到方案堂數，沒上完的不累計。
                 {student ? "更改方案不會立刻變動剩餘堂數，新的一期開始時才更新。" : "新學生的堂數從 0 開始，本期堂數請在學生頁登記。"}
               </p>
             </div>

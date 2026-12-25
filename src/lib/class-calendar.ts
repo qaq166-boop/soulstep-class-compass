@@ -25,13 +25,33 @@ export type BillingPlan = Database["public"]["Enums"]["billing_plan"];
 export const PLAN_LABEL: Record<BillingPlan, string> = { monthly: "月費", quarterly: "季費" };
 /** Classes a plan gives each period; the database resets the balance to the same numbers. */
 export const PLAN_CLASSES: Record<BillingPlan, number> = { monthly: 4, quarterly: 12 };
-export const PLAN_SUMMARY: Record<BillingPlan, string> = { monthly: "月費・每月 4 堂", quarterly: "季費・每季 12 堂" };
+export const PLAN_SUMMARY: Record<BillingPlan, string> = { monthly: "月費・每期 4 堂", quarterly: "季費・每季 12 堂" };
 
-/** Last day of the plan's current period: the month's end, or the calendar quarter's end. */
-export function periodEnd(plan: BillingPlan, month: string = currentMonthInTaipei()): string {
-  const [y = 0, m = 1] = month.split("-").map(Number);
-  const endMonth = plan === "quarterly" ? Math.ceil(m / 3) * 3 : m;
-  return monthBounds(`${y}-${String(endMonth).padStart(2, "0")}`).last;
+const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+
+function taipeiToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(now);
+}
+
+/**
+ * The billing period that contains the day; the database uses the same rule. A period ends on a 28th and
+ * starts the day after the previous 28th (the 29th, or 1 March when February has no 29th), so periods never
+ * overlap or leave a day out. A quarter is three periods, ending on 28 March, June, September and December.
+ */
+export function periodBounds(plan: BillingPlan, day: string = taipeiToday()): { start: string; end: string } {
+  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+  let endIndex = y * 12 + (m - 1) + (d > 28 ? 1 : 0);
+  if (plan === "quarterly") endIndex += (3 - ((endIndex % 12) + 1) % 3) % 3;
+  const startIndex = endIndex - (plan === "quarterly" ? 3 : 1);
+  return {
+    start: isoDay(new Date(Date.UTC(Math.floor(startIndex / 12), startIndex % 12, 29))),
+    end: isoDay(new Date(Date.UTC(Math.floor(endIndex / 12), endIndex % 12, 28))),
+  };
+}
+
+/** Last day of the plan's current period: the 28th that closes the period or the quarter. */
+export function periodEnd(plan: BillingPlan, day: string = taipeiToday()): string {
+  return periodBounds(plan, day).end;
 }
 
 export const WEEKDAY_NAMES = ["日", "一", "二", "三", "四", "五", "六"] as const;

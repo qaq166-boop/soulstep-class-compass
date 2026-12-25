@@ -24,13 +24,16 @@ import {
   setScheduleActive,
 } from "@/lib/admin.functions";
 import {
+  PLAN_CLASSES,
+  SESSION_STATUS_LABEL,
+  WEEKDAY_NAMES,
   currentMonthInTaipei,
   isLeave,
+  monthBounds,
   monthLabel,
-  SESSION_STATUS_LABEL,
-  type BillingPlan,
+  periodBounds,
   shiftMonth,
-  WEEKDAY_NAMES,
+  type BillingPlan,
   type SessionStatus,
 } from "@/lib/class-calendar";
 import { formatSlotDate, hm, todayInTaipei } from "@/lib/format";
@@ -78,16 +81,16 @@ export function ScheduleSettings({ studentId, plan }: { studentId: string; plan:
       <h2 className="font-display text-xl font-semibold">固定上課時間</h2>
       <p className="text-sm text-muted-foreground">
         {plan === "quarterly"
-          ? "季費：每季課表依這裡的設定產生，一季只取前十二個上課日（多組固定時間時合在一起算，依日期先後取十二堂）；季中加入只算生效日之後的上課日。"
-          : "月費：每月課表依這裡的設定產生，一個月只取前四個上課日（多組固定時間時合在一起算，依日期先後取四堂）。"}
-        修改不會改動已經產生的課；換時段時請停用舊的、新增一組，並把生效日設為下一期的 1 日。
+          ? "季費：一季是三期（例如 12/29–3/28），課表依這裡的設定產生，一季只取前十二個上課日（多組固定時間時合在一起算，依日期先後取十二堂）；季中加入只算生效日之後的上課日。"
+          : "月費：一期是每月 29 號到下個月 28 號，課表依這裡的設定產生，一期只取前四個上課日（多組固定時間時合在一起算，依日期先後取四堂）。"}
+        修改不會改動已經產生的課；換時段時請停用舊的、新增一組，並把生效日設為下一期的開始日（29 號）。
       </p>
       {schedules.isPending ? (
         <LoadingRows rows={1} />
       ) : schedules.isError ? (
         <ErrorState onRetry={() => void schedules.refetch()} />
       ) : schedules.data.length === 0 ? (
-        <EmptyState title="尚未設定固定上課時間" hint="設定後才能產生每月課表。" />
+        <EmptyState title="尚未設定固定上課時間" hint="設定後才能產生每期課表。" />
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
           {schedules.data.map((schedule) => (
@@ -372,27 +375,34 @@ export function MonthSessions({ studentId, plan }: { studentId: string; plan: Bi
   const generateCall = useServerFn(generateSessions);
   const generate = useMutation({
     mutationFn: async () => {
-      const result = await generateCall({ data: { studentId, month } });
+      // This month: the period that is current today. Another month: the periods that month falls in.
+      const bounds = monthBounds(month);
+      const days = month === currentMonthInTaipei() ? [todayInTaipei()] : [bounds.first, bounds.last];
+      const result = await generateCall({ data: { studentId, days } });
       if (!result.ok) throw new Error(result.error);
       return result.count;
     },
     onSuccess: async (count) => {
       if (count > 0) toast.success(`已產生 ${count} 堂課`);
-      else toast.info("沒有新的課需要產生：課表已存在，或固定上課時間在這個月沒有符合的日期");
+      else toast.info("沒有新的課需要產生：課表已存在，或固定上課時間在這一期沒有符合的日期");
       await queryClient.invalidateQueries();
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "課表產生失敗"),
   });
   const isCurrent = month === currentMonthInTaipei();
+  const period = periodBounds(plan);
 
   return (
     <section className="space-y-3">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <h2 className="font-display text-xl font-semibold">{isCurrent ? "本月課表" : "課表"}</h2>
         <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
-          {generate.isPending ? "產生中…" : plan === "quarterly" ? "產生這一季課表" : isCurrent ? "產生本月課表" : "產生這個月課表"}
+          {generate.isPending ? "產生中…" : isCurrent ? "產生本期課表" : "產生這一期課表"}
         </Button>
       </div>
+      <p className="text-sm text-muted-foreground">
+        {plan === "quarterly" ? "本季" : "本期"}：{formatSlotDate(period.start)}–{formatSlotDate(period.end)}（{PLAN_CLASSES[plan]} 堂）。下方依月份顯示，堂數以期別計算。
+      </p>
       <div className="flex items-center gap-2">
         <Button variant="outline" size="icon" aria-label="上個月" onClick={() => setMonth((value) => shiftMonth(value, -1))}>
           <ChevronLeft aria-hidden />
@@ -409,7 +419,7 @@ export function MonthSessions({ studentId, plan }: { studentId: string; plan: Bi
       ) : sessions.isError ? (
         <ErrorState onRetry={() => void sessions.refetch()} />
       ) : sessions.data.length === 0 ? (
-        <EmptyState title="這個月還沒有課表" hint="設定固定上課時間後，按「產生課表」建立這個月的課。已存在的課不會重複產生。" />
+        <EmptyState title="這個月還沒有課表" hint="設定固定上課時間後，按上方按鈕建立這一期的課。已存在的課不會重複產生。" />
       ) : (
         <SessionTable sessions={sessions.data} />
       )}

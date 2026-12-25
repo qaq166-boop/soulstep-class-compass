@@ -292,18 +292,20 @@ export const setScheduleActive = createServerFn({ method: "POST" })
     ),
   );
 
-/** Creates the month's classes from the fixed schedule; classes that already exist are left as they are. */
+/** Creates the classes of the billing period that contains each given day; classes that already exist are left as they are. */
 export const generateSessions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ studentId: z.uuid(), month: z.string().regex(/^\d{4}-\d{2}$/) }).parse(d))
+  .inputValidator((d) => z.object({ studentId: z.uuid(), days: z.array(z.iso.date()).min(1).max(2) }).parse(d))
   .handler(async ({ data, context }): Promise<{ ok: true; count: number } | { ok: false; error: string }> => {
     let count = 0;
     const result = await runAdminAction(context.supabase, context.userId, async () => {
-      const response = await context.supabase.rpc("generate_class_sessions", {
-        p_student: data.studentId,
-        p_month: `${data.month}-01`,
-      });
+      let response = await context.supabase.rpc("generate_class_sessions", { p_student: data.studentId, p_month: data.days[0]! });
       count = response.data ?? 0;
+      for (const day of data.days.slice(1)) {
+        if (response.error) break;
+        response = await context.supabase.rpc("generate_class_sessions", { p_student: data.studentId, p_month: day });
+        count += response.data ?? 0;
+      }
       return response;
     });
     return result.ok ? { ok: true, count } : result;

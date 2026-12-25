@@ -130,11 +130,12 @@ describe("固定上課時間展開為每月課表", () => {
     expect(await generate("2026-05-01")).toBe(4);
     expect(await dates()).toEqual(["2026-05-02", "2026-05-03", "2026-05-09", "2026-05-10"]);
   });
-  it("換時段不影響已產生的課表，只影響之後新產生的月份", async () => {
+  it("換時段不影響已產生的課表，只影響之後新產生的期別", async () => {
     const old = await saturdaySchedule("2026-01-01", "14:00", "15:00");
     await generate("2026-05-01");
     await db.query("UPDATE public.student_class_schedules SET is_active=false WHERE id=$1", [old]);
-    await saturdaySchedule("2026-06-01", "16:00", "17:00");
+    // 新時段從下一期的開始日（5/29）生效
+    await saturdaySchedule("2026-05-29", "16:00", "17:00");
     await generate("2026-05-01");
     await generate("2026-06-01");
     const rows = (
@@ -145,8 +146,10 @@ describe("固定上課時間展開為每月課表", () => {
     ).rows;
     expect(rows).toEqual([
       { m: "05", t: "14:00" },
+      { m: "05", t: "16:00" },
       { m: "06", t: "16:00" },
     ]);
+    expect((await dates()).slice(0, 5)).toEqual(["2026-05-02", "2026-05-09", "2026-05-16", "2026-05-23", "2026-05-30"]);
     expect(await dates()).toHaveLength(8);
   });
   it("家長／學員只能為已綁定學生產生課表，也不能直接改課表", async () => {
@@ -312,7 +315,81 @@ describe("收費方案：月費／季費", () => {
       [a1],
     );
     expect(await generate("2026-04-01")).toBe(12);
-    expect((await dates()).at(-1)).toBe("2026-05-10");
+    // 這一季從 3/29（週日）開始：3/29、4/4、4/5 … 依日期取十二個
+    expect((await dates())[0]).toBe("2026-03-29");
+    expect((await dates()).at(-1)).toBe("2026-05-09");
+  });
+  const period = async (planName: string, day: string) =>
+    (
+      await db.query<{ s: string; e: string }>(
+        "SELECT to_char(public.plan_period_start($1::public.billing_plan,$2::date),'YYYY-MM-DD') AS s, to_char(public.plan_period_end($1::public.billing_plan,$2::date),'YYYY-MM-DD') AS e",
+        [planName, day],
+      )
+    ).rows.map((row) => [row.s, row.e])[0];
+
+  it("月費一期是 29 號到下個月 28 號；季費一季是三期", async () => {
+    expect(await period("monthly", "2026-12-28")).toEqual(["2026-11-29", "2026-12-28"]);
+    expect(await period("monthly", "2026-12-29")).toEqual(["2026-12-29", "2027-01-28"]);
+    expect(await period("quarterly", "2026-12-28")).toEqual(["2026-09-29", "2026-12-28"]);
+    expect(await period("quarterly", "2026-12-29")).toEqual(["2026-12-29", "2027-03-28"]);
+    expect(await period("quarterly", "2027-03-29")).toEqual(["2027-03-29", "2027-06-28"]);
+  });
+  it("2 月沒有 29 號：上一期到 2/28，下一期從 3/1 起；閏年從 2/29 起", async () => {
+    expect(await period("monthly", "2027-02-28")).toEqual(["2027-01-29", "2027-02-28"]);
+    expect(await period("monthly", "2027-03-01")).toEqual(["2027-03-01", "2027-03-28"]);
+    expect(await period("monthly", "2027-03-29")).toEqual(["2027-03-29", "2027-04-28"]);
+    expect(await period("monthly", "2028-02-29")).toEqual(["2028-02-29", "2028-03-28"]);
+  });
+  it("週期不重疊、不漏日（2026–2029 每一天）", async () => {
+    const bad = await db.query<{ n: number }>(`
+      SELECT count(*)::int AS n
+      FROM generate_series('2026-01-01'::timestamp, '2029-12-30'::timestamp, interval '1 day') g(t)
+      CROSS JOIN (VALUES ('monthly'::public.billing_plan), ('quarterly'::public.billing_plan)) p(plan)
+      CROSS JOIN LATERAL (SELECT g.t::date AS d,
+        public.plan_period_start(p.plan, g.t::date) AS s, public.plan_period_end(p.plan, g.t::date) AS e,
+        public.plan_period_start(p.plan, g.t::date + 1) AS ns, public.plan_period_end(p.plan, g.t::date + 1) AS ne) x
+      WHERE NOT (x.s <= x.d AND x.d <= x.e)
+         OR (x.d = x.e AND x.ns <> x.d + 1)
+         OR (x.d < x.e AND (x.ns <> x.s OR x.ne <> x.e))`);
+    expect(bad.rows[0]!.n).toBe(0);
+  });
+  it("月費 12/29–1/28 這期產生 1/2、1/9、1/16、1/23；1/30 屬於下一期", async () => {
+    await saturdaySchedule("2026-01-01");
+    expect(await generate("2026-12-29")).toBe(4);
+    expect(await dates()).toEqual(["2027-01-02", "2027-01-09", "2027-01-16", "2027-01-23"]);
+    expect(await generate("2027-01-28")).toBe(0);
+    // 1/29–2/28 有五個週六（1/30、2/6、2/13、2/20、2/27），只取前四個
+    expect(await generate("2027-01-29")).toBe(4);
+    expect((await dates()).slice(4)).toEqual(["2027-01-30", "2027-02-06", "2027-02-13", "2027-02-20"]);
+  });
+  it("3/1 的課屬於 3/1–3/28 這期，不屬於到 2/28 為止的上一期", async () => {
+    // 2027/3/1 是週一
+    await db.query(
+      `INSERT INTO public.student_class_schedules(student_id,weekday,start_time,end_time,effective_from) VALUES($1,1,'10:00','11:00','2026-01-01')`,
+      [a1],
+    );
+    expect(await generate("2027-02-28")).toBe(4);
+    expect(await dates()).toEqual(["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"]);
+    expect(await generate("2027-03-01")).toBe(4);
+    expect((await dates()).slice(4)).toEqual(["2027-03-01", "2027-03-08", "2027-03-15", "2027-03-22"]);
+  });
+  it("季費 12/29–3/28 這季最多產生十二堂", async () => {
+    // 這一季的週六共 13 個：1/2 … 3/27
+    await plan(a1, "quarterly");
+    await saturdaySchedule("2026-01-01");
+    expect(await generate("2027-02-10")).toBe(12);
+    const all = await dates();
+    expect(all[0]).toBe("2027-01-02");
+    expect(all[11]).toBe("2027-03-20");
+  });
+  it("期中加入只產生生效日之後的課日", async () => {
+    await saturdaySchedule("2027-01-10");
+    expect(await generate("2026-12-29")).toBe(2);
+    expect(await dates()).toEqual(["2027-01-16", "2027-01-23"]);
+  });
+  it("既有學生換算到新週期：12/1 起的月費視為 11/29 這期，下一次更新在 12/29", async () => {
+    expect(await period("monthly", "2026-12-01")).toEqual(["2026-11-29", "2026-12-28"]);
+    expect(await period("quarterly", "2026-10-01")).toEqual(["2026-09-29", "2026-12-28"]);
   });
   it("月費新的一期：剩餘堂數回到 4 堂、上期沒上完的歸零，並留下紀錄；同一期不重複更新", async () => {
     await db.exec(`SELECT public.admin_post_transaction('${a1}','add',7,'隔離測試');`);

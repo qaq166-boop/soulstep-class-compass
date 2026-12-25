@@ -200,8 +200,9 @@ export const schedulesQuery = (studentId: string) =>
   });
 
 /**
- * One student's classes in a month ("2026-12"). With autoGenerate, a month that has no classes yet is
- * generated once from the fixed schedule; the database decides whether the caller may do that.
+ * One student's classes in a month ("2026-12"). A calendar month holds the end of one billing period (days 1–28)
+ * and the start of the next (from the 29th). With autoGenerate, a part that has no classes yet is generated
+ * from the fixed schedule; the database decides whether the caller may do that and never creates a class twice.
  */
 export const sessionsQuery = (studentId: string, month: string, autoGenerate = false) =>
   queryOptions({
@@ -219,9 +220,17 @@ export const sessionsQuery = (studentId: string, month: string, autoGenerate = f
           .order("class_date");
       let result = await load();
       if (result.error) throw result.error;
-      if (autoGenerate && result.data.length === 0) {
-        const generated = await supabase.rpc("generate_class_sessions", { p_student: studentId, p_month: first });
-        if (!generated.error && (generated.data ?? 0) > 0) {
+      if (autoGenerate) {
+        const day29 = `${month}-29`;
+        const days: string[] = [];
+        if (!result.data.some((session) => session.class_date < day29)) days.push(first);
+        if (last >= day29 && !result.data.some((session) => session.class_date >= day29)) days.push(last);
+        let created = 0;
+        for (const day of days) {
+          const generated = await supabase.rpc("generate_class_sessions", { p_student: studentId, p_month: day });
+          if (!generated.error) created += generated.data ?? 0;
+        }
+        if (created > 0) {
           result = await load();
           if (result.error) throw result.error;
         }

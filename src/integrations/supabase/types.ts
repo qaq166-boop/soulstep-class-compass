@@ -762,6 +762,13 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      plan_period_end: {
+        Args: {
+          p_day: string
+          p_plan: Database["public"]["Enums"]["billing_plan"]
+        }
+        Returns: string
+      }
       plan_period_start: {
         Args: {
           p_day: string
