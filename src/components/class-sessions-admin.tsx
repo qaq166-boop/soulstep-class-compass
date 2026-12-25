@@ -36,6 +36,7 @@ import { Pill } from "@/components/status-badge";
 import { useAction } from "@/hooks/use-action";
 import {
   cancelClassSession,
+  deleteClassSession,
   generateSessions,
   markClassAttendance,
   rescheduleClassSession,
@@ -321,13 +322,21 @@ function RescheduleDialog({
 }
 
 /** Class rows with roll call and single-class changes; every action is checked again on the server. */
-export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
+export function SessionTable({
+  sessions,
+  allowDelete = false,
+}: {
+  sessions: AdminSession[];
+  /** Only the student page's monthly table offers delete; the roll-call page does not. */
+  allowDelete?: boolean;
+}) {
   const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
   const [rescheduling, setRescheduling] = useState<AdminSession | null>(null);
   const close = () => setDialog(null);
   const mark = useAction(markClassAttendance, "已登記點名", close);
   const cancel = useAction(cancelClassSession, "已取消這堂課", close);
   const restore = useAction(restoreClassSession, "已恢復為排課", close);
+  const remove = useAction(deleteClassSession, "已刪除這堂課", close);
   const today = todayInTaipei();
   const showStudent = sessions.some((session) => session.student);
 
@@ -458,6 +467,25 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
                           恢復
                         </Button>
                       ) : null}
+                      {allowDelete ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-destructive"
+                          onClick={() =>
+                            setDialog({
+                              title: "刪除這堂課？",
+                              description: `${label}。這堂課會整個刪除，無法復原。若已有待審核或已核准的補課預約，會一起取消；若這堂已到課或已補課完成，扣掉的堂數會還回。`,
+                              confirmLabel: "刪除這堂課",
+                              noteLabel: "刪除原因",
+                              destructive: true,
+                              onConfirm: (note) => remove.mutate({ id: session.id, note }),
+                            })
+                          }
+                        >
+                          刪除
+                        </Button>
+                      ) : null}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -468,7 +496,7 @@ export function SessionTable({ sessions }: { sessions: AdminSession[] }) {
       </TableCard>
       <NoteDialog
         config={dialog}
-        pending={mark.isPending || cancel.isPending || restore.isPending}
+        pending={mark.isPending || cancel.isPending || restore.isPending || remove.isPending}
         onClose={close}
       />
       <RescheduleDialog session={rescheduling} onClose={() => setRescheduling(null)} />
@@ -544,7 +572,7 @@ export function MonthSessions({ studentId, plan }: { studentId: string; plan: Bi
           hint="設定固定上課時間後，按上方按鈕建立這一期的課。重複按不會重複加課。"
         />
       ) : (
-        <SessionTable sessions={sessions.data} />
+        <SessionTable sessions={sessions.data} allowDelete />
       )}
     </section>
   );

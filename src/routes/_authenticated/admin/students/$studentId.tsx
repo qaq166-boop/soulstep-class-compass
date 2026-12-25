@@ -5,11 +5,31 @@ import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { TableCard } from "@/components/admin-shell";
 import { MonthSessions, ScheduleSettings } from "@/components/class-sessions-admin";
@@ -19,10 +39,32 @@ import { EmptyState, ErrorState, FieldError, LoadingRows } from "@/components/st
 import { Pill } from "@/components/status-badge";
 import { StudentFormDialog } from "@/components/student-form-dialog";
 import { useAction } from "@/hooks/use-action";
-import { addParentLink, updateParentLink, setParentAccess, postTransaction, removeParentLink, reverseTransaction, createParentInvitation } from "@/lib/admin.functions";
-import { displayPhone, formatDateTime, normalizeTaiwanMobile, signed, TXN_TYPE_LABEL } from "@/lib/format";
+import {
+  addParentLink,
+  updateParentLink,
+  setParentAccess,
+  postTransaction,
+  removeParentLink,
+  reverseTransaction,
+  createParentInvitation,
+  deleteStudent,
+  getStudentDeleteSummary,
+} from "@/lib/admin.functions";
+import {
+  displayPhone,
+  formatDateTime,
+  normalizeTaiwanMobile,
+  signed,
+  TXN_TYPE_LABEL,
+} from "@/lib/format";
 import { linksQuery, parentAccessQuery, studentQuery, transactionsQuery } from "@/lib/queries";
-import { formatPeriodRange, periodBounds, PLAN_CLASSES, PLAN_SUMMARY, type BillingPlan } from "@/lib/class-calendar";
+import {
+  formatPeriodRange,
+  periodBounds,
+  PLAN_CLASSES,
+  PLAN_SUMMARY,
+  type BillingPlan,
+} from "@/lib/class-calendar";
 import { usePeriodCounts } from "@/hooks/use-period-counts";
 import { cn } from "@/lib/utils";
 
@@ -41,7 +83,15 @@ const TXN_HELP: Record<TxnType, string> = {
   manual_adjustment: "更正錯誤時使用。正數為增加、負數為減少，必須填寫原因。",
 };
 
-function TransactionDialog({ studentId, open, onClose }: { studentId: string; open: boolean; onClose: () => void }) {
+function TransactionDialog({
+  studentId,
+  open,
+  onClose,
+}: {
+  studentId: string;
+  open: boolean;
+  onClose: () => void;
+}) {
   const [type, setType] = useState<TxnType>("add");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -70,7 +120,8 @@ function TransactionDialog({ studentId, open, onClose }: { studentId: string; op
             } else if (type !== "manual_adjustment" && value < 0) {
               next.amount = "請填正數";
             }
-            if (type === "manual_adjustment" && note.trim() === "") next.note = "人工調整必須填寫原因";
+            if (type === "manual_adjustment" && note.trim() === "")
+              next.note = "人工調整必須填寫原因";
             setErrors(next);
             if (next.amount || next.note) return;
             post.mutate({ studentId, type, amount: value, note: note.trim() });
@@ -78,7 +129,9 @@ function TransactionDialog({ studentId, open, onClose }: { studentId: string; op
         >
           <DialogHeader>
             <DialogTitle>登記堂數異動</DialogTitle>
-            <DialogDescription>每一筆異動都會永久保留在紀錄中，如有錯誤請用「撤銷」更正。</DialogDescription>
+            <DialogDescription>
+              每一筆異動都會永久保留在紀錄中，如有錯誤請用「撤銷」更正。
+            </DialogDescription>
           </DialogHeader>
           <div className="my-4 space-y-4">
             <div>
@@ -109,8 +162,16 @@ function TransactionDialog({ studentId, open, onClose }: { studentId: string; op
               <FieldError message={errors.amount} />
             </div>
             <div>
-              <Label htmlFor="txn-note">備註{type === "manual_adjustment" ? "（必填）" : "（選填）"}</Label>
-              <Textarea id="txn-note" className="mt-1.5" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+              <Label htmlFor="txn-note">
+                備註{type === "manual_adjustment" ? "（必填）" : "（選填）"}
+              </Label>
+              <Textarea
+                id="txn-note"
+                className="mt-1.5"
+                value={note}
+                maxLength={300}
+                onChange={(e) => setNote(e.target.value)}
+              />
               <FieldError message={errors.note} />
             </div>
           </div>
@@ -128,10 +189,102 @@ function TransactionDialog({ studentId, open, onClose }: { studentId: string; op
   );
 }
 
+type DeleteSummaryCounts = {
+  sessions: number;
+  bookings: number;
+  transactions: number;
+  schedules: number;
+  links: number;
+};
+
+/** Permanent delete: lists everything that will go, and requires typing the student's name. */
+function DeleteStudentDialog({
+  student,
+  summary,
+  loadError,
+  open,
+  onClose,
+}: {
+  student: { id: string; name: string };
+  summary: DeleteSummaryCounts | null;
+  loadError?: string | undefined;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const navigate = Route.useNavigate();
+  const [typedName, setTypedName] = useState("");
+  const remove = useAction(deleteStudent, "已刪除學生", () => {
+    onClose();
+    void navigate({ to: "/admin/students" });
+  });
+
+  useEffect(() => {
+    if (open) setTypedName("");
+  }, [open]);
+
+  const confirmed = typedName.trim() === student.name;
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !remove.isPending && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>刪除學生？</DialogTitle>
+          <DialogDescription>
+            將永久刪除「{student.name}
+            」的全部資料，無法復原。堂數異動紀錄會保留，但與這位學生的連結會解除；家長／學員帳號本身不會被刪除。
+          </DialogDescription>
+        </DialogHeader>
+        <div className="my-4 space-y-3">
+          {loadError ? (
+            <p className="text-sm text-destructive">{loadError}</p>
+          ) : !summary ? (
+            <p className="text-sm text-muted-foreground">正在讀取將刪除的內容…</p>
+          ) : (
+            <ul className="space-y-1 rounded-lg border border-border bg-muted px-4 py-3 text-sm">
+              <li>課堂：{summary.sessions} 堂</li>
+              <li>補課預約：{summary.bookings} 筆</li>
+              <li>固定上課時間：{summary.schedules} 組</li>
+              <li>聯絡手機綁定：{summary.links} 個</li>
+              <li>堂數異動紀錄：{summary.transactions} 筆（保留，僅解除連結）</li>
+            </ul>
+          )}
+          <div>
+            <Label htmlFor="delete-student-name">請輸入學生姓名「{student.name}」以確認刪除</Label>
+            <Input
+              id="delete-student-name"
+              className="mt-1.5"
+              value={typedName}
+              maxLength={60}
+              placeholder={student.name}
+              onChange={(e) => setTypedName(e.target.value)}
+            />
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" onClick={onClose} disabled={remove.isPending}>
+            返回
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={!confirmed || !summary || remove.isPending}
+            onClick={() => remove.mutate({ id: student.id, note: `老師刪除學生：${student.name}` })}
+          >
+            {remove.isPending ? "刪除中…" : "確認刪除"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function ParentLinks({ studentId }: { studentId: string }) {
   const links = useQuery(linksQuery(studentId));
-  const access = useQuery(parentAccessQuery((links.data ?? []).flatMap((link) => link.parent_user_id ? [link.parent_user_id] : [])));
+  const access = useQuery(
+    parentAccessQuery(
+      (links.data ?? []).flatMap((link) => (link.parent_user_id ? [link.parent_user_id] : [])),
+    ),
+  );
   const [editingLink, setEditingLink] = useState<string | null>(null);
   const [phone, setPhone] = useState("");
   const [relationship, setRelationship] = useState("");
@@ -181,7 +334,10 @@ function ParentLinks({ studentId }: { studentId: string }) {
       ) : links.isError ? (
         <ErrorState onRetry={() => void links.refetch()} />
       ) : links.data.length === 0 ? (
-        <EmptyState title="尚未綁定聯絡手機" hint="綁定後家長／學員才能在自己的帳號看到這位學生。" />
+        <EmptyState
+          title="尚未綁定聯絡手機"
+          hint="綁定後家長／學員才能在自己的帳號看到這位學生。"
+        />
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
           {links.data.map((link) => (
@@ -191,7 +347,8 @@ function ParentLinks({ studentId }: { studentId: string }) {
                   <p className="font-medium">{displayPhone(link.parent_phone)}</p>
                   <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     {link.relationship ?? "未填稱謂"}
-                    {access.data?.find((row) => row.user_id === link.parent_user_id)?.status === "suspended" ? (
+                    {access.data?.find((row) => row.user_id === link.parent_user_id)?.status ===
+                    "suspended" ? (
                       <Pill tone="warning">帳號已暫停</Pill>
                     ) : link.parent_user_id ? (
                       <Pill tone="success">已驗證並關聯帳號</Pill>
@@ -207,7 +364,9 @@ function ParentLinks({ studentId }: { studentId: string }) {
                       variant="outline"
                       size="sm"
                       disabled={invitation.isPending}
-                      onClick={() => invitation.mutate({ linkId: link.id, phone: link.parent_phone })}
+                      onClick={() =>
+                        invitation.mutate({ linkId: link.id, phone: link.parent_phone })
+                      }
                     >
                       {invitation.isPending && invitation.variables?.linkId === link.id
                         ? "產生中…"
@@ -234,7 +393,9 @@ function ParentLinks({ studentId }: { studentId: string }) {
                       size="sm"
                       disabled={access.isPending || access.isError}
                       onClick={() => {
-                        const suspended = access.data?.find((row) => row.user_id === link.parent_user_id)?.status === "suspended";
+                        const suspended =
+                          access.data?.find((row) => row.user_id === link.parent_user_id)
+                            ?.status === "suspended";
                         setDialog({
                           title: suspended ? "恢復帳號存取？" : "暫停帳號存取？",
                           description: suspended
@@ -242,11 +403,13 @@ function ParentLinks({ studentId }: { studentId: string }) {
                             : "此聯絡人將無法存取所有已綁定孩子。原帳號與紀錄保留，適用於門號遺失或復原調查。",
                           confirmLabel: suspended ? "已核對身分，恢復存取" : "暫停存取",
                           hideNote: true,
-                          onConfirm: () => suspend.mutate({ userId: link.parent_user_id!, suspended: !suspended }),
+                          onConfirm: () =>
+                            suspend.mutate({ userId: link.parent_user_id!, suspended: !suspended }),
                         });
                       }}
                     >
-                      {access.data?.find((row) => row.user_id === link.parent_user_id)?.status === "suspended"
+                      {access.data?.find((row) => row.user_id === link.parent_user_id)?.status ===
+                      "suspended"
                         ? "恢復存取"
                         : "暫停帳號"}
                     </Button>
@@ -293,7 +456,8 @@ function ParentLinks({ studentId }: { studentId: string }) {
                     複製邀請碼
                   </Button>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    邀請碼只會在產生時顯示，請立即複製並透過 LINE 傳給家長／學員。重新整理頁面後不會再次顯示。
+                    邀請碼只會在產生時顯示，請立即複製並透過 LINE
+                    傳給家長／學員。重新整理頁面後不會再次顯示。
                   </p>
                 </div>
               )}
@@ -312,7 +476,8 @@ function ParentLinks({ studentId }: { studentId: string }) {
             return;
           }
           setError(undefined);
-          if (editingLink) update.mutate({ id: editingLink, phone, relationship: relationship.trim() });
+          if (editingLink)
+            update.mutate({ id: editingLink, phone, relationship: relationship.trim() });
           else add.mutate({ studentId, phone, relationship: relationship.trim() });
         }}
       >
@@ -331,13 +496,21 @@ function ParentLinks({ studentId }: { studentId: string }) {
         </div>
         <div>
           <Label htmlFor="link-relationship">稱謂（選填）</Label>
-          <Select value={relationship === "" ? "none" : relationship} onValueChange={(value) => setRelationship(value === "none" ? "" : value)}>
+          <Select
+            value={relationship === "" ? "none" : relationship}
+            onValueChange={(value) => setRelationship(value === "none" ? "" : value)}
+          >
             <SelectTrigger id="link-relationship" className="mt-1.5">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">未填</SelectItem>
-              {[...RELATIONSHIPS, ...(relationship !== "" && !RELATIONSHIPS.includes(relationship) ? [relationship] : [])].map((item) => (
+              {[
+                ...RELATIONSHIPS,
+                ...(relationship !== "" && !RELATIONSHIPS.includes(relationship)
+                  ? [relationship]
+                  : []),
+              ].map((item) => (
                 <SelectItem key={item} value={item}>
                   {item}
                 </SelectItem>
@@ -347,7 +520,11 @@ function ParentLinks({ studentId }: { studentId: string }) {
         </div>
         <div className="flex gap-2">
           <Button type="submit" disabled={add.isPending || update.isPending}>
-            {add.isPending || update.isPending ? "儲存中…" : editingLink ? "儲存手機登記" : "綁定手機"}
+            {add.isPending || update.isPending
+              ? "儲存中…"
+              : editingLink
+                ? "儲存手機登記"
+                : "綁定手機"}
           </Button>
           {editingLink && (
             <Button
@@ -369,7 +546,11 @@ function ParentLinks({ studentId }: { studentId: string }) {
         </div>
       </form>
 
-      <NoteDialog config={dialog} pending={remove.isPending || suspend.isPending} onClose={() => setDialog(null)} />
+      <NoteDialog
+        config={dialog}
+        pending={remove.isPending || suspend.isPending}
+        onClose={() => setDialog(null)}
+      />
     </section>
   );
 }
@@ -435,10 +616,27 @@ function StudentDetailPage() {
   const [editing, setEditing] = useState(false);
   const [posting, setPosting] = useState(false);
   const [dialog, setDialog] = useState<NoteDialogConfig | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteSummary, setDeleteSummary] = useState<DeleteSummaryCounts | null>(null);
+  const [deleteError, setDeleteError] = useState<string>();
+  const summaryCall = useServerFn(getStudentDeleteSummary);
   const reverse = useAction(reverseTransaction, "已撤銷這筆異動", () => setDialog(null));
 
+  const openDelete = () => {
+    setDeleting(true);
+    setDeleteSummary(null);
+    setDeleteError(undefined);
+    void summaryCall({ data: { studentId } }).then((result) => {
+      if (result.ok) setDeleteSummary(result.counts);
+      else setDeleteError(result.error);
+    });
+  };
+
   const back = (
-    <Link to="/admin/students" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+    <Link
+      to="/admin/students"
+      className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+    >
       <ArrowLeft className="size-4" aria-hidden />
       返回學生列表
     </Link>
@@ -482,7 +680,9 @@ function StudentDetailPage() {
 
   const data = student.data;
   const bounds = periodBounds(data.plan);
-  const reversedIds = new Set(transactions.data.map((t) => t.reverses_transaction_id).filter((id) => id !== null));
+  const reversedIds = new Set(
+    transactions.data.map((t) => t.reverses_transaction_id).filter((id) => id !== null),
+  );
 
   return (
     <div className="space-y-8">
@@ -492,16 +692,26 @@ function StudentDetailPage() {
           <div className="min-w-0">
             <h1 className="flex flex-wrap items-center gap-2 font-display text-2xl font-semibold">
               {data.name}
-              {data.is_active ? <Pill tone="success">啟用中</Pill> : <Pill tone="muted">已停用</Pill>}
+              {data.is_active ? (
+                <Pill tone="success">啟用中</Pill>
+              ) : (
+                <Pill tone="muted">已停用</Pill>
+              )}
             </h1>
             <p className="text-sm text-muted-foreground">{data.class_name ?? "尚未設定班級"}</p>
             <p className="mt-1 text-sm">
-              {PLAN_SUMMARY[data.plan]}・{data.plan === "quarterly" ? "本季" : "本期"} {formatPeriodRange(bounds.start, bounds.end)}
+              {PLAN_SUMMARY[data.plan]}・{data.plan === "quarterly" ? "本季" : "本期"}{" "}
+              {formatPeriodRange(bounds.start, bounds.end)}
             </p>
           </div>
-          <Button variant="outline" onClick={() => setEditing(true)}>
-            編輯資料
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              編輯資料
+            </Button>
+            <Button variant="destructive" onClick={openDelete}>
+              刪除學生
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -535,22 +745,34 @@ function StudentDetailPage() {
                   const reversed = reversedIds.has(txn.id);
                   return (
                     <TableRow key={txn.id}>
-                      <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(txn.created_at)}</TableCell>
-                      <TableCell className="whitespace-nowrap">{TXN_TYPE_LABEL[txn.type]}</TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">
+                        {formatDateTime(txn.created_at)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {TXN_TYPE_LABEL[txn.type]}
+                      </TableCell>
                       <TableCell
                         className={cn(
                           "text-right font-semibold",
-                          txn.amount > 0 ? "text-success-ink" : txn.amount < 0 ? "text-danger-ink" : "text-muted-foreground",
+                          txn.amount > 0
+                            ? "text-success-ink"
+                            : txn.amount < 0
+                              ? "text-danger-ink"
+                              : "text-muted-foreground",
                         )}
                       >
                         {signed(txn.amount)}
                       </TableCell>
                       <TableCell className="text-right">{txn.balance_after}</TableCell>
-                      <TableCell className="min-w-40 text-muted-foreground">{txn.note ?? "—"}</TableCell>
+                      <TableCell className="min-w-40 text-muted-foreground">
+                        {txn.note ?? "—"}
+                      </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         {reversed ? (
                           <Pill tone="muted">已撤銷</Pill>
-                        ) : txn.type === "reversal" || txn.type === "period_renewal" || txn.amount === 0 ? null : (
+                        ) : txn.type === "reversal" ||
+                          txn.type === "period_renewal" ||
+                          txn.amount === 0 ? null : (
                           <Button
                             variant="outline"
                             size="sm"
@@ -581,6 +803,13 @@ function StudentDetailPage() {
 
       <StudentFormDialog open={editing} student={data} onClose={() => setEditing(false)} />
       <TransactionDialog studentId={studentId} open={posting} onClose={() => setPosting(false)} />
+      <DeleteStudentDialog
+        student={data}
+        summary={deleteSummary}
+        loadError={deleteError}
+        open={deleting}
+        onClose={() => setDeleting(false)}
+      />
       <NoteDialog config={dialog} pending={reverse.isPending} onClose={() => setDialog(null)} />
     </div>
   );

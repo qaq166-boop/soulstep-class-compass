@@ -304,6 +304,89 @@ export const cancelCompletedBooking = createServerFn({ method: "POST" })
     ),
   );
 
+/**
+ * Counts what deleting a student would remove, for the delete confirmation dialog.
+ * Balance history is never deleted (only unlinked), so its count is shown as "kept".
+ */
+export const getStudentDeleteSummary = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ studentId: z.uuid() }).parse(d))
+  .handler(
+    async ({
+      data,
+      context,
+    }): Promise<
+      | {
+          ok: true;
+          counts: {
+            sessions: number;
+            bookings: number;
+            transactions: number;
+            schedules: number;
+            links: number;
+          };
+        }
+      | { ok: false; error: string }
+    > => {
+      const { supabase, userId } = context;
+      if (!(await isAdmin(supabase, userId))) {
+        return { ok: false, error: "僅限管理員操作" };
+      }
+      const tables = [
+        "class_sessions",
+        "makeup_bookings",
+        "class_balance_transactions",
+        "student_class_schedules",
+        "parent_student_links",
+      ] as const;
+      const keys = ["sessions", "bookings", "transactions", "schedules", "links"] as const;
+      const results = await Promise.all(
+        tables.map((table) =>
+          supabase
+            .from(table)
+            .select("id", { count: "exact", head: true })
+            .eq("student_id", data.studentId),
+        ),
+      );
+      const counts = { sessions: 0, bookings: 0, transactions: 0, schedules: 0, links: 0 };
+      for (let i = 0; i < results.length; i++) {
+        const result = results[i]!;
+        if (result.error) {
+          console.error("[delete-summary]", result.error.message);
+          return { ok: false, error: "讀取刪除摘要失敗，請稍後再試" };
+        }
+        counts[keys[i]!] = result.count ?? 0;
+      }
+      return { ok: true, counts };
+    },
+  );
+
+/** Admin-only: permanently deletes a student and everything tied to them (see migration 0014). */
+export const deleteStudent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid(), note }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.rpc("admin_delete_student", {
+        p_student: data.id,
+        p_note: data.note,
+      }),
+    ),
+  );
+
+/** Admin-only: permanently deletes one class session (see migration 0014). */
+export const deleteClassSession = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ id: z.uuid(), note }).parse(d))
+  .handler(async ({ data, context }) =>
+    runAdminAction(context.supabase, context.userId, () =>
+      context.supabase.rpc("admin_delete_class_session", {
+        p_session: data.id,
+        p_note: data.note,
+      }),
+    ),
+  );
+
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 export const saveSchedule = createServerFn({ method: "POST" })
