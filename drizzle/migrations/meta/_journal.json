@@ -127,6 +127,13 @@
       "when": 1798194155133,
       "tag": "0017_makeup_slot_class_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798194776117,
+      "tag": "0018_makeup_slot_templates",
+      "breakpoints": true
     }
   ]
 }

@@ -330,6 +330,49 @@ export type Database = {
           },
         ]
       }
+      makeup_slot_templates: {
+        Row: {
+          capacity: number
+          class_name: string
+          created_at: string
+          created_by: string | null
+          end_time: string
+          id: string
+          is_active: boolean
+          location: string | null
+          start_time: string
+          updated_at: string
+          weekday: number
+        }
+        ComputedFields: never
+        Insert: {
+          capacity: number
+          class_name: string
+          created_at?: string
+          created_by?: string | null
+          end_time: string
+          id?: string
+          is_active?: boolean
+          location?: string | null
+          start_time: string
+          updated_at?: string
+          weekday: number
+        }
+        Update: {
+          capacity?: number
+          class_name?: string
+          created_at?: string
+          created_by?: string | null
+          end_time?: string
+          id?: string
+          is_active?: boolean
+          location?: string | null
+          start_time?: string
+          updated_at?: string
+          weekday?: number
+        }
+        Relationships: []
+      }
       makeup_slots: {
         Row: {
           booked_count: number
@@ -344,6 +387,7 @@ export type Database = {
           slot_date: string
           start_time: string
           status: Database["public"]["Enums"]["slot_status"]
+          template_id: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -360,6 +404,7 @@ export type Database = {
           slot_date: string
           start_time: string
           status?: Database["public"]["Enums"]["slot_status"]
+          template_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -375,9 +420,18 @@ export type Database = {
           slot_date?: string
           start_time?: string
           status?: Database["public"]["Enums"]["slot_status"]
+          template_id?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "makeup_slots_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "makeup_slot_templates"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       parent_account_access: {
         Row: {
@@ -807,6 +861,10 @@ export type Database = {
       }
       generate_class_sessions: {
         Args: { p_month: string; p_student: string }
+        Returns: number
+      }
+      generate_makeup_slots_from_templates: {
+        Args: { p_from: string; p_to: string }
         Returns: number
       }
       has_role: {
