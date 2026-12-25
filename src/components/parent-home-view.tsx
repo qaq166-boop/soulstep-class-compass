@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarPlus, ChevronRight, MapPin } from "lucide-react";
 import type { Database } from "@/integrations/supabase/types";
@@ -10,13 +9,12 @@ import {
   currentMonthInTaipei,
   formatPeriodRange,
   periodBoundsForMonth,
-  periodClassCounts,
   periodEnd,
   PLAN_SUMMARY,
   type BillingPlan,
 } from "@/lib/class-calendar";
 import { formatSlot, formatSlotDate } from "@/lib/format";
-import { sessionsRangeQuery } from "@/lib/queries";
+import { usePeriodCounts } from "@/hooks/use-period-counts";
 
 export type HomeStudent = {
   id: string;
@@ -67,14 +65,10 @@ function PeriodCountBoxes({
   demo: boolean;
 }) {
   const bounds = periodBoundsForMonth(student.plan, month);
-  const sessions = useQuery({
-    ...sessionsRangeQuery(student.id, bounds.start, bounds.end),
-    enabled: !demo,
-  });
-  const counts = sessions.data ? periodClassCounts(student.plan, sessions.data, bounds) : null;
+  const { counts, isError } = usePeriodCounts(student.id, student.plan, bounds, !demo);
   // Demo pages have no sessions; a failed load also falls back to the stored global counters.
-  const remaining = demo || sessions.isError ? student.balance : (counts?.remaining ?? null);
-  const used = demo || sessions.isError ? student.used_classes : (counts?.used ?? null);
+  const remaining = demo || isError ? student.balance : (counts?.remaining ?? null);
+  const used = demo || isError ? student.used_classes : (counts?.used ?? null);
   return (
     <div className="grid grid-cols-2 gap-3 px-5 py-5">
       <div className="rounded-xl bg-brand-soft px-4 py-3">

@@ -20,9 +20,10 @@ import { Pill } from "@/components/status-badge";
 import { StudentFormDialog } from "@/components/student-form-dialog";
 import { useAction } from "@/hooks/use-action";
 import { addParentLink, updateParentLink, setParentAccess, postTransaction, removeParentLink, reverseTransaction, createParentInvitation } from "@/lib/admin.functions";
-import { displayPhone, formatDateTime, formatSlotDate, normalizeTaiwanMobile, signed, TXN_TYPE_LABEL } from "@/lib/format";
+import { displayPhone, formatDateTime, normalizeTaiwanMobile, signed, TXN_TYPE_LABEL } from "@/lib/format";
 import { linksQuery, parentAccessQuery, studentQuery, transactionsQuery } from "@/lib/queries";
-import { PLAN_CLASSES, PLAN_SUMMARY, periodEnd } from "@/lib/class-calendar";
+import { formatPeriodRange, periodBounds, PLAN_CLASSES, PLAN_SUMMARY, type BillingPlan } from "@/lib/class-calendar";
+import { usePeriodCounts } from "@/hooks/use-period-counts";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/students/$studentId")({
@@ -373,6 +374,51 @@ function ParentLinks({ studentId }: { studentId: string }) {
   );
 }
 
+/**
+ * The student's remaining/used classes for the current billing period, counted from the period's
+ * sessions — the same numbers the parent page shows, so the two views agree. Monthly is the single
+ * 29th–28th period containing today; quarterly is the whole quarter. While the sessions load a dash
+ * is shown; a failed load falls back to the stored global counters. The global balance stays visible
+ * below: it is the ledger the 登記堂數異動 feature adjusts, and manual top-ups do not count into the
+ * period's sessions.
+ */
+function TeacherPeriodCounts({
+  student,
+  bounds,
+  onAdjust,
+}: {
+  student: { id: string; plan: BillingPlan; balance: number; used_classes: number };
+  bounds: { start: string; end: string };
+  onAdjust: () => void;
+}) {
+  const { counts, isError } = usePeriodCounts(student.id, student.plan, bounds);
+  const remaining = isError ? student.balance : (counts?.remaining ?? null);
+  const used = isError ? student.used_classes : (counts?.used ?? null);
+  return (
+    <section className="space-y-2">
+      <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-stretch">
+        <div className="rounded-2xl bg-brand-soft px-5 py-4 text-brand-ink">
+          <p className="text-sm">剩餘堂數</p>
+          <p className="font-display text-5xl font-semibold">{remaining ?? "–"}</p>
+          <p className="mt-1 text-xs">
+            下一期開始時自動回到 {PLAN_CLASSES[student.plan]} 堂，沒上完的不累計
+          </p>
+        </div>
+        <div className="rounded-2xl bg-muted px-5 py-4">
+          <p className="text-sm text-muted-foreground">已使用堂數</p>
+          <p className="font-display text-5xl font-semibold">{used ?? "–"}</p>
+        </div>
+        <Button className="h-auto min-h-12 px-6" onClick={onAdjust}>
+          登記堂數異動
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        帳面總餘額 {student.balance} 堂・總已用 {student.used_classes}{" "}
+        堂（登記堂數異動調整後的總帳；本期堂數按實際上課計算，手動加堂不會算進本期）
+      </p>
+    </section>
+  );
+}
 
 function StudentDetailPage() {
   const { studentId } = Route.useParams();
@@ -427,6 +473,7 @@ function StudentDetailPage() {
   }
 
   const data = student.data;
+  const bounds = periodBounds(data.plan);
   const reversedIds = new Set(transactions.data.map((t) => t.reverses_transaction_id).filter((id) => id !== null));
 
   return (
@@ -441,7 +488,7 @@ function StudentDetailPage() {
             </h1>
             <p className="text-sm text-muted-foreground">{data.class_name ?? "尚未設定班級"}</p>
             <p className="mt-1 text-sm">
-              {PLAN_SUMMARY[data.plan]}・本期到期日 {formatSlotDate(periodEnd(data.plan))}
+              {PLAN_SUMMARY[data.plan]}・{data.plan === "quarterly" ? "本季" : "本期"} {formatPeriodRange(bounds.start, bounds.end)}
             </p>
           </div>
           <Button variant="outline" onClick={() => setEditing(true)}>
@@ -450,20 +497,7 @@ function StudentDetailPage() {
         </div>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-stretch">
-        <div className="rounded-2xl bg-brand-soft px-5 py-4 text-brand-ink">
-          <p className="text-sm">剩餘堂數</p>
-          <p className="font-display text-5xl font-semibold">{data.balance}</p>
-          <p className="mt-1 text-xs">下一期開始時自動回到 {PLAN_CLASSES[data.plan]} 堂，沒上完的不累計</p>
-        </div>
-        <div className="rounded-2xl bg-muted px-5 py-4">
-          <p className="text-sm text-muted-foreground">已使用堂數</p>
-          <p className="font-display text-5xl font-semibold">{data.used_classes}</p>
-        </div>
-        <Button className="h-auto min-h-12 px-6" onClick={() => setPosting(true)}>
-          登記堂數異動
-        </Button>
-      </section>
+      <TeacherPeriodCounts student={data} bounds={bounds} onAdjust={() => setPosting(true)} />
 
       <ParentLinks studentId={studentId} />
 
