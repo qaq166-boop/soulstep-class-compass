@@ -1086,6 +1086,10 @@ export type Database = {
         Args: { p_booking_id: string; p_note: string }
         Returns: boolean
       }
+      change_my_password: {
+        Args: { new_password: string; old_password: string }
+        Returns: undefined
+      }
       check_parent_registration: { Args: { p_phone: string }; Returns: boolean }
       claim_parent_invitation: {
         Args: {
