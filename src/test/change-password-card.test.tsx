@@ -9,14 +9,16 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { ChangePasswordCard } from "@/components/change-password-card";
 
-const authMocks = vi.hoisted(() => ({
-  getUser: vi.fn().mockResolvedValue({ data: { user: { phone: "+886912345678" } }, error: null }),
-  signInWithPassword: vi.fn().mockResolvedValue({ error: null }),
-  updateUser: vi.fn().mockResolvedValue({ error: null }),
+const clientMocks = vi.hoisted(() => ({
+  auth: {
+    getUser: vi.fn().mockResolvedValue({ data: { user: { phone: "+886912345678" } }, error: null }),
+    signInWithPassword: vi.fn().mockResolvedValue({ error: null }),
+  },
+  rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: authMocks },
+  supabase: clientMocks,
 }));
 
 async function renderCard() {
@@ -54,17 +56,18 @@ describe("變更密碼卡片", () => {
     fillForm("old-password-1", "new-password-12", "different-password");
     fireEvent.click(screen.getByRole("button", { name: "變更密碼" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("兩次輸入的密碼不一致");
-    expect(authMocks.updateUser).not.toHaveBeenCalled();
+    expect(clientMocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("資料庫防護擋下時顯示請聯絡老師", async () => {
-    authMocks.updateUser.mockResolvedValueOnce({
-      error: { message: "密碼復原須由管理員人工核對身分，請聯絡老師" },
+  it("RPC 回傳錯誤時顯示錯誤訊息", async () => {
+    clientMocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: "目前的密碼不正確" },
     });
     await renderCard();
     fillForm("old-password-1", "new-password-12", "new-password-12");
     fireEvent.click(screen.getByRole("button", { name: "變更密碼" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("請聯絡老師協助更換密碼");
+    expect(await screen.findByRole("alert")).toHaveTextContent("目前的密碼不正確");
   });
 
   it("成功時顯示成功訊息並清空欄位", async () => {
@@ -72,7 +75,10 @@ describe("變更密碼卡片", () => {
     fillForm("old-password-1", "new-password-12", "new-password-12");
     fireEvent.click(screen.getByRole("button", { name: "變更密碼" }));
     expect(await screen.findByRole("status")).toHaveTextContent("密碼已變更");
-    expect(authMocks.updateUser).toHaveBeenCalledWith({ password: "new-password-12" });
+    expect(clientMocks.rpc).toHaveBeenCalledWith("change_my_password", {
+      old_password: "old-password-1",
+      new_password: "new-password-12",
+    });
     expect((screen.getByLabelText("目前密碼") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("新密碼") as HTMLInputElement).value).toBe("");
   });

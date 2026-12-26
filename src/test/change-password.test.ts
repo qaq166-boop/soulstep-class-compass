@@ -3,17 +3,21 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { changeParentPassword, parentChangePassword } from "@/lib/parent-auth";
 
-type Auth = SupabaseClient<Database>["auth"];
+type Client = SupabaseClient<Database>;
 
-function authMock(overrides: Record<string, unknown> = {}) {
+function clientMock(overrides: { auth?: Record<string, unknown>; rpc?: unknown } = {}) {
   return {
-    getUser: vi.fn().mockResolvedValue({ data: { user: { phone: "+886912345678" } }, error: null }),
-    signInWithPassword: vi.fn().mockResolvedValue({ error: null }),
-    updateUser: vi.fn().mockResolvedValue({ error: null }),
-    signInWithOtp: vi.fn(),
-    verifyOtp: vi.fn(),
-    signUp: vi.fn(),
-    ...overrides,
+    auth: {
+      getUser: vi
+        .fn()
+        .mockResolvedValue({ data: { user: { phone: "+886912345678" } }, error: null }),
+      signInWithPassword: vi.fn(),
+      signInWithOtp: vi.fn(),
+      verifyOtp: vi.fn(),
+      signUp: vi.fn(),
+      ...overrides.auth,
+    },
+    rpc: overrides.rpc ?? vi.fn().mockResolvedValue({ data: null, error: null }),
   };
 }
 
@@ -76,75 +80,85 @@ describe("變更密碼的輸入驗證", () => {
 
 describe("changeParentPassword", () => {
   it("未登入時要求先登入", async () => {
-    const auth = authMock({
-      getUser: vi.fn().mockResolvedValue({ data: { user: null }, error: null }),
+    const client = clientMock({
+      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: null }, error: null }) },
     });
-    const result = await changeParentPassword(auth as unknown as Auth, {
+    const result = await changeParentPassword(client as unknown as Client, {
       currentPassword: "old-password-1",
       newPassword: "new-password-12",
     });
     expect(result).toEqual({ ok: false, error: "請先登入" });
-    expect(auth.signInWithPassword).not.toHaveBeenCalled();
-    expect(auth.updateUser).not.toHaveBeenCalled();
+    expect(client.rpc).not.toHaveBeenCalled();
   });
 
-  it("目前密碼不正確時不呼叫更新", async () => {
-    const auth = authMock({
-      signInWithPassword: vi
-        .fn()
-        .mockResolvedValue({ error: { message: "Invalid login credentials" } }),
+  it("RPC 回傳目前密碼不正確時顯示該訊息", async () => {
+    const client = clientMock({
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { message: "目前的密碼不正確" } }),
     });
-    const result = await changeParentPassword(auth as unknown as Auth, {
+    const result = await changeParentPassword(client as unknown as Client, {
       currentPassword: "wrong-password",
       newPassword: "new-password-12",
     });
-    expect(result).toEqual({ ok: false, error: "目前密碼不正確，請確認後再試。" });
-    expect(auth.signInWithPassword).toHaveBeenCalledWith({
-      phone: "+886912345678",
-      password: "wrong-password",
+    expect(result).toEqual({ ok: false, error: "目前的密碼不正確" });
+    expect(client.rpc).toHaveBeenCalledWith("change_my_password", {
+      old_password: "wrong-password",
+      new_password: "new-password-12",
     });
-    expect(auth.updateUser).not.toHaveBeenCalled();
   });
 
-  it("成功時先驗證目前密碼再更新為新密碼，且不發 SMS", async () => {
-    const auth = authMock();
-    const result = await changeParentPassword(auth as unknown as Auth, {
+  it("成功時呼叫 RPC 變更密碼，且不發 SMS", async () => {
+    const client = clientMock();
+    const result = await changeParentPassword(client as unknown as Client, {
       currentPassword: "old-password-1",
       newPassword: "new-password-12",
     });
     expect(result).toEqual({ ok: true });
-    expect(auth.signInWithPassword).toHaveBeenCalledWith({
-      phone: "+886912345678",
-      password: "old-password-1",
+    expect(client.rpc).toHaveBeenCalledWith("change_my_password", {
+      old_password: "old-password-1",
+      new_password: "new-password-12",
     });
-    expect(auth.updateUser).toHaveBeenCalledWith({ password: "new-password-12" });
-    expect(auth.signInWithOtp).not.toHaveBeenCalled();
-    expect(auth.verifyOtp).not.toHaveBeenCalled();
-    expect(auth.signUp).not.toHaveBeenCalled();
+    expect(client.auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(client.auth.signInWithOtp).not.toHaveBeenCalled();
+    expect(client.auth.verifyOtp).not.toHaveBeenCalled();
+    expect(client.auth.signUp).not.toHaveBeenCalled();
   });
 
-  it("資料庫防護擋下更新時回傳 blocked，請家長聯絡老師", async () => {
-    const auth = authMock({
-      updateUser: vi.fn().mockResolvedValue({
-        error: { message: "密碼復原須由管理員人工核對身分，請聯絡老師" },
+  it("非密碼登入時顯示 RPC 的提示訊息", async () => {
+    const client = clientMock({
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { message: "請使用手機號碼與密碼登入後再變更密碼" },
       }),
     });
-    const result = await changeParentPassword(auth as unknown as Auth, {
+    const result = await changeParentPassword(client as unknown as Client, {
       currentPassword: "old-password-1",
       newPassword: "new-password-12",
     });
     expect(result).toEqual({
       ok: false,
-      blocked: true,
-      error: "目前無法自行變更密碼：帳號受老師人工核對保護，請聯絡老師協助更換密碼。",
+      error: "請使用手機號碼與密碼登入後再變更密碼",
     });
   });
 
-  it("其他更新失敗時回傳一般錯誤訊息", async () => {
-    const auth = authMock({
-      updateUser: vi.fn().mockResolvedValue({ error: { message: "Database error" } }),
+  it("RPC 回傳新密碼與目前密碼相同時顯示該訊息", async () => {
+    const client = clientMock({
+      rpc: vi.fn().mockResolvedValue({
+        data: null,
+        error: { message: "新密碼不可與目前的密碼相同" },
+      }),
     });
-    const result = await changeParentPassword(auth as unknown as Auth, {
+    const result = await changeParentPassword(client as unknown as Client, {
+      currentPassword: "old-password-1",
+      newPassword: "new-password-12",
+    });
+    expect(result).toEqual({ ok: false, error: "新密碼不可與目前的密碼相同" });
+  });
+
+  it("其他 RPC 失敗時回傳一般錯誤訊息", async () => {
+    const client = clientMock({
+      rpc: vi.fn().mockResolvedValue({ data: null, error: { message: "Database error" } }),
+    });
+    const result = await changeParentPassword(client as unknown as Client, {
       currentPassword: "old-password-1",
       newPassword: "new-password-12",
     });

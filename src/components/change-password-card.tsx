@@ -11,13 +11,9 @@ import { changeParentPassword, parentChangePassword } from "@/lib/parent-auth";
 /**
  * Parent self-service password change, shown on the parent home page.
  * The parent must know the current password; forgotten passwords still go
- * through the teacher (see /parent-recovery).
- *
- * NOTE: the database guard `guard_parent_auth_identity` currently blocks
- * password changes for confirmed phone accounts, so submitting this form
- * reports the blocked case ("請聯絡老師") until the guard is relaxed by a
- * database migration (Lovable). The form itself is complete and needs no
- * code change once the guard allows it.
+ * through the teacher (see /parent-recovery). The change is applied by the
+ * `change_my_password` RPC (migration 0026), which verifies the current
+ * password server-side and only updates the caller's own account.
  */
 export function ChangePasswordCard() {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -45,7 +41,7 @@ export function ChangePasswordCard() {
     setSuccess(false);
     setBusy(true);
     try {
-      const result = await changeParentPassword(supabase.auth, {
+      const result = await changeParentPassword(supabase, {
         currentPassword: parsed.data.currentPassword,
         newPassword: parsed.data.newPassword,
       });
