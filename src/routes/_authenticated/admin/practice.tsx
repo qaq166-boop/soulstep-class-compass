@@ -626,16 +626,15 @@ function PracticePage() {
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-soft">
           <div>
             <Label htmlFor="practice-people-date">日期</Label>
-            <DateTextInput
+            <Input
               id="practice-people-date"
               className="mt-1.5"
+              type="date"
               value={peopleDate}
               onChange={(e) => setPeopleDate(e.target.value)}
             />
           </div>
-          {!peopleDateValid ? (
-            <FieldError message="日期格式不正確，請用 YYYY-MM-DD（例如 2027-01-15）" />
-          ) : null}
+          {!peopleDateValid ? <FieldError message="請選擇日期" /> : null}
         </div>
         {!peopleDateValid ? null : participants.isPending ? (
           <LoadingRows rows={3} />
